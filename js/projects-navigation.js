@@ -817,13 +817,6 @@
                 return;
             }
 
-            const latestYear = Math.max(...availableYears);
-            const isPastYear = state.selectedYear < latestYear;
-            if (isPastYear && !state.isAdmin) {
-                showToast(`${state.selectedYear} is a past year — view-only for your account. Only Admin can make corrections.`, 'warning');
-                return;
-            }
-
             window._editSnapshot = _takeEditSnapshot(); // for Cancel (discard without page reload)
             state.isEditing = true;
             document.body.classList.add('is-editing');
@@ -1525,6 +1518,7 @@
                 try { localStorage.setItem('esh_last_scroll_' + state.currentTab, String(_mc.scrollTop || 0)); } catch(e) {}
             }
             state.currentTab = t;
+            document.body.setAttribute('data-esh-tab', t); // CSS hook: lets styles.css treat one tab differently (e.g. Overall Summary keeps its fixed width)
             localStorage.setItem('esh_last_tab', t);
             if (window.PresenceTracker) PresenceTracker.updateActivity('viewing', { tab: t });
             document.querySelectorAll('.nav-item').forEach(n => {
@@ -1629,7 +1623,7 @@
                 }
 
             }
-            if (t === 'health-report') { setTimeout(renderHealthReport, 100); setTimeout(function(){ if(typeof window.openHealthReportModal==='function') window.openHealthReportModal(); }, 200); }
+            if (t === 'health-report') { setTimeout(function(){ if(typeof window.openHealthReportModal==='function') window.openHealthReportModal(); }, 200); }
             if (t === 'got-monitoring') { setTimeout(renderGotMonitoring, 100); }
             if (t === 'nov') { setTimeout(renderOshNovTab, 100); }
             if (t === 'tabulation') { setTimeout(renderTabulation, 100); }
@@ -2469,6 +2463,35 @@ function updateAuditData(pName, qtr, field, val) {
         return;
     }
     
+    // A project that already has saved data in an earlier year cannot be deleted from a later year.
+    // Delete only removes the selected year and the years after it, so earlier years always stay intact.
+    {
+        const _selYear = parseInt(state.selectedYear) || new Date().getFullYear();
+        const _minYear = (typeof YEAR_RANGE !== 'undefined') ? YEAR_RANGE.min : 2026;
+        let _earlierYear = null;
+        for (let yr = _minYear; yr < _selYear && _earlierYear === null; yr++) {
+            let exists = false;
+            if (window.firebaseReady && window.firebaseDb && window.ProjectsDB) {
+                try {
+                    const snap = await window.firebase.getDoc(window.ProjectsDB.getDocRef(yr, projectName));
+                    exists = snap.exists();
+                } catch (e) {
+                    // Could not check: use the loaded data, and block if it cannot be confirmed either way
+                    const cached = (state.yearProjectCache && state.yearProjectCache.get(yr)) || [];
+                    exists = cached.some(p => p.name === projectName);
+                }
+            } else {
+                const cached = (state.yearProjectCache && state.yearProjectCache.get(yr)) || [];
+                exists = cached.some(p => p.name === projectName);
+            }
+            if (exists) _earlierYear = yr;
+        }
+        if (_earlierYear !== null) {
+            showToast('Cannot delete "' + projectName + '" in ' + _selYear + '. It already has data in ' + _earlierYear + '. Go to ' + _earlierYear + ' to delete it, or set its Date Finished in Edit Project if the project is done.', 'warning', 9000);
+            return;
+        }
+    }
+    
     const beforeValidation = validateState();
     
     const confirmed = await showDeleteDialog('Project', projectName);
@@ -2481,7 +2504,9 @@ function updateAuditData(pName, qtr, field, val) {
         state.masterProjects = state.masterProjects.filter(p => p.name !== projectName);
 
         if (state.yearProjectCache) {
+            const _delFromYear = parseInt(state.selectedYear) || new Date().getFullYear();
             state.yearProjectCache.forEach((cachedProjects, yr) => {
+                if (parseInt(yr) < _delFromYear) return;   // earlier years are never touched
                 state.yearProjectCache.set(yr, cachedProjects.filter(p => p.name !== projectName));
             });
         }
@@ -2512,12 +2537,14 @@ function updateAuditData(pName, qtr, field, val) {
         let firestoreDeleteDone = false;
         (async () => {
             if (deletedProject && window.ProjectsDB) {
-                const _startYear = deletedProject.dateStarted
-                    ? parseInt(deletedProject.dateStarted.split('-')[0])
-                    : 2020; // fallback: earliest possible project year in the system
-                const _endYear = deletedProject.dateFinished
-                    ? parseInt(deletedProject.dateFinished.split('-')[0])
-                    : new Date().getFullYear(); // ongoing project: delete up to current year
+                // Delete the selected year and the years after it only. Earlier years are never deleted.
+                const _startYear = parseInt(state.selectedYear) || new Date().getFullYear();
+                const _endYear = Math.max(
+                    _startYear,
+                    deletedProject.dateFinished
+                        ? parseInt(deletedProject.dateFinished.split('-')[0])
+                        : (typeof YEAR_RANGE !== 'undefined' ? YEAR_RANGE.max : new Date().getFullYear())
+                ); // ongoing project: delete up to current year
                 const deletePromises = [];
                 for (let yr = _startYear; yr <= _endYear; yr++) {
                     deletePromises.push(ProjectsDB.deleteProject(yr, projectName));
@@ -2545,7 +2572,9 @@ function updateAuditData(pName, qtr, field, val) {
             render();
             if (deletedFromMasterProjects && window.ProjectsDB) {
                 const projectsByYear = _buildProjectsByYear([deletedFromMasterProjects]);
+                const _undoFromYear = parseInt(state.selectedYear) || new Date().getFullYear();
                 projectsByYear.forEach((_, year) => {
+                    if (parseInt(year) < _undoFromYear) return;   // never write an earlier year
                     ProjectsDB.saveProject(year, deletedFromMasterProjects).catch(() => {});
                 });
             }

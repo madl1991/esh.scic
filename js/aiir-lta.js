@@ -613,14 +613,27 @@
 
         // Splits the entry modal into tabs. It only MOVES the existing nodes into panes,
         // so every id, name="ltamod-..." and inline handler stays the same (save/AIIR/DL code untouched).
-        // View mode: make read-only text boxes as tall as their text (no inner scroll bar)
+        // Text boxes are as tall as their text (no inner scroll bar).
+        // View mode (disabled boxes): always full height. Edit mode: grows while typing, up to 40% of the screen height, then scrolls inside the box.
+        window._ltaGrowOne = function(t) {
+            if (!t || t.offsetParent === null) return;
+            const sc = t.closest('#lta-modal-body');
+            const top = sc ? sc.scrollTop : 0; // collapsing the box for a moment must not move the page
+            t.style.height = 'auto';
+            const h = t.scrollHeight + 2;
+            if (t.disabled) {
+                t.style.height = h + 'px';
+            } else {
+                const cap = Math.max(120, Math.round(window.innerHeight * 0.4));
+                t.style.resize = 'none';
+                t.style.overflowY = h > cap ? 'auto' : 'hidden';
+                t.style.height = Math.min(h, cap) + 'px';
+            }
+            if (sc) sc.scrollTop = top;
+        };
         window._ltaAutoGrow = function(modal) {
             if (!modal) return;
-            modal.querySelectorAll('textarea:disabled').forEach(t => {
-                if (t.offsetParent === null) return;
-                t.style.height = 'auto';
-                t.style.height = (t.scrollHeight + 2) + 'px';
-            });
+            modal.querySelectorAll('textarea').forEach(t => window._ltaGrowOne(t));
         };
 
         window._ltaBuildTabs = function() {
@@ -629,12 +642,12 @@
             const grid = body && body.querySelector('.lta-grid');
             if (!grid) return;
             const TABS = [
-                { m: 'Incident Information', m2: 'Injured Person', label: 'Incident & Injured Person', icon: 'fa-file-alt' },
-                { m: 'Contributing Factors', label: 'Contributing Factors', icon: 'fa-circle-exclamation' },
-                { m: 'Root Cause', label: 'Root Cause & Action', icon: 'fa-magnifying-glass' },
-                { m: 'Monitoring', label: 'Follow-Up', icon: 'fa-list-check' },
-                { m: 'Days Lost', label: 'Days Lost', icon: 'fa-calendar-xmark' },
-                { m: 'Closure', label: 'Closure', icon: 'fa-circle-check' }
+                { m: 'Incident Information', m2: 'Injured Person', label: 'Incident & Injured Person' },
+                { m: 'Contributing Factors', label: 'Contributing Factors' },
+                { m: 'Root Cause', label: 'Root Cause & Action' },
+                { m: 'Monitoring', label: 'Follow-Up' },
+                { m: 'Days Lost', label: 'Days Lost' },
+                { m: 'Closure', label: 'Closure' }
             ];
             const panes = TABS.map(() => { const d = document.createElement('div'); d.className = 'lta-grid lta-tab-pane'; return d; });
             let cur = 0;
@@ -652,12 +665,12 @@
             const show = i => {
                 panes.forEach((p, j) => { p.style.display = j === i ? '' : 'none'; btns[j].classList.toggle('on', j === i); });
                 body.scrollTop = 0;
-                if (modal.classList.contains('lta-vw') && window._ltaAutoGrow) window._ltaAutoGrow(modal);
+                if (window._ltaAutoGrow) window._ltaAutoGrow(modal); // hidden boxes cannot be measured, so measure when a tab opens
             };
             const btns = TABS.map((t, i) => {
                 const b = document.createElement('button');
                 b.type = 'button'; b.className = 'lta-tab';
-                b.innerHTML = '<i class="fas ' + t.icon + '"></i> ' + t.label;
+                b.textContent = t.label;
                 b.onclick = () => show(i);
                 bar.appendChild(b);
                 return b;
@@ -715,8 +728,6 @@
 
             // Build factor checkbox dropdowns (multi-select)
             const factorCats = ['PEOPLE','EQUIPMENT','MATERIALS','ENVIRONMENT','ORGANIZATIONAL'];
-            const catColors  = {PEOPLE:'#1565c0',EQUIPMENT:'#6a1b9a',MATERIALS:'#e65100',ENVIRONMENT:'#2e7d32',ORGANIZATIONAL:'#c62828'};
-            const catIcons   = {PEOPLE:'fa-user',EQUIPMENT:'fa-wrench',MATERIALS:'fa-boxes-stacked',ENVIRONMENT:'fa-leaf',ORGANIZATIONAL:'fa-sitemap'};
             const factorsHtml = factorCats.map(cat => {
                 const fKey   = 'factor_' + cat;
                 const raw    = e[fKey] !== undefined ? e[fKey] : [];
@@ -727,8 +738,6 @@
                 const ddId   = `ltamod-fac-dd-${pId}-${cat}`;
                 const prvId  = `ltamod-fac-prv-${pId}-${cat}`;
                 const panId  = `ltamod-fac-pan-${pId}-${cat}`;
-                const color  = catColors[cat];
-                const icon   = catIcons[cat];
 
                 if (!canEdit) {
                     // View mode: chips, or N/A if nothing selected
@@ -741,12 +750,12 @@
                 }
 
                 return `<div class="lta-field">
-                    <label style="color:${color};font-weight:800;"><i class="fas ${icon}" style="margin-right:3px;"></i>${cat}</label>
+                    <label>${cat}</label>
                     <div class="lta-cb-dropdown" id="${ddId}">
-                        <button type="button" class="lta-cb-trigger" style="border-color:${color}55;"
+                        <button type="button" class="lta-cb-trigger"
                             onclick="window._ltaToggleCbDd('${ddId}',event)">
-                            <span class="lta-cb-preview" id="${prvId}">${selArr.length ? selArr.join(', ') : 'N/A'}</span>
-                            <i class="fas fa-chevron-down" style="font-size:0.6rem;flex-shrink:0;color:${color};"></i>
+                            <span class="lta-cb-preview lta-cb-preview-fac" id="${prvId}" title="${window._ltaFacTitle(selArr)}">${window._ltaFacPrvHtml(selArr)}</span>
+                            <i class="fas fa-chevron-down" style="font-size:0.6rem;flex-shrink:0;color:var(--lm-muted,#5f6672);"></i>
                         </button>
                         <div class="lta-cb-panel" id="${panId}" style="display:none;">
                             <div class="lta-cb-list">
@@ -1042,12 +1051,11 @@
                             const RES = (typeof LTA_FOLLOWUP_RESULTS !== 'undefined') ? LTA_FOLLOWUP_RESULTS : [];
                             const ORD = { 1: '1st', 2: '2nd', 3: '3rd' };
                             const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-                            const sub = 'font-size:0.62rem;color:var(--lm-muted,#666);font-weight:600;margin:6px 0 2px;display:block;';
                             return [1, 2, 3].map(n => {
                                 const k = 'followUp' + n;
                                 const res = e[k + 'Result'] || '';
                                 const legacy = String(e[k] || '').trim();
-                                return `<div class="lta-field">
+                                return `<div class="lta-field lta-fu-group">
                                     <label>${ORD[n]} Follow-up</label>
                                     <select name="ltamod-${k}Result" ${dis}
                                         onchange="(function(s){var p=s.closest('.lta-field');
@@ -1055,17 +1063,17 @@
                                         <option value="">— Select Result —</option>
                                         ${RES.map(o => `<option value="${esc(o)}" ${res === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}
                                     </select>
-                                    <span style="${sub}">Date of Follow-up</span>
+                                    <span class="lta-fu-sub">Date of Follow-up</span>
                                     <input type="date" name="ltamod-${k}Date" value="${esc(e[k + 'Date'])}" ${dis}>
-                                    <span style="${sub}">Follow-up By</span>
+                                    <span class="lta-fu-sub">Follow-up By</span>
                                     <input type="text" name="ltamod-${k}By" value="${esc(e[k + 'By'])}" ${dis} placeholder="Enter full name">
                                     <div class="fu-in" style="display:${res === RES[2] ? 'block' : 'none'};">
-                                        <span style="${sub}">Reason for Ineffectiveness</span>
+                                        <span class="lta-fu-sub">Reason for Ineffectiveness</span>
                                         <input type="text" name="ltamod-${k}Reason" value="${esc(e[k + 'Reason'])}" ${dis} placeholder="Reason for ineffectiveness">
-                                        <span style="${sub}">CAR No.</span>
+                                        <span class="lta-fu-sub">CAR No.</span>
                                         <input type="text" name="ltamod-${k}CarNo" value="${esc(e[k + 'CarNo'])}" ${dis} placeholder="CAR No.">
                                     </div>
-                                    ${legacy ? `<span style="${sub}">Notes (previous free-text entry)</span>
+                                    ${legacy ? `<span class="lta-fu-sub">Notes (previous free-text entry)</span>
                                     <textarea name="ltamod-${k}" ${dis} rows="3" style="min-height:60px;resize:vertical;">${esc(legacy)}</textarea>` : ''}
                                 </div>`;
                             }).join('');
@@ -1128,6 +1136,9 @@
             } else {
                 // Edit mode: same colors and design as view mode (styles.css: .lta-ed)
                 modal.classList.add('lta-ed');
+                // Edit mode: text boxes grow with the text (see _ltaGrowOne)
+                window._ltaAutoGrow(modal);
+                modal.addEventListener('input', ev => { if (ev.target && ev.target.tagName === 'TEXTAREA') window._ltaGrowOne(ev.target); });
                 // Edit mode: remember if the user changed anything (used by the close warning)
                 const _mark = ev => { if (ev.isTrusted) modal.dataset.dirty = '1'; };
                 modal.addEventListener('input', _mark);
@@ -1582,11 +1593,28 @@
             return (/^others/i.test(v) && t) ? ('Others: ' + t) : v;
         };
 
+        // Contributing Factors dropdown preview: first item + "+N" pill, full list in the tooltip (nothing is cut off silently)
+        window._ltaFacTitle = function(vals) {
+            return (vals || []).map(v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')).join('&#10;');
+        };
+        window._ltaFacPrvHtml = function(vals) {
+            const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+            if (!vals || !vals.length) return 'N/A';
+            return '<span class="lta-cb-first">' + esc(vals[0]) + '</span>' +
+                (vals.length > 1 ? '<span class="lta-cb-more">+' + (vals.length - 1) + '</span>' : '');
+        };
+
         window._ltaUpdateCbPreview = function(ddId, previewId) {
             const dd = document.getElementById(ddId);
             const preview = document.getElementById(previewId);
             if (!dd || !preview) return;
             const checked = Array.from(dd.querySelectorAll('input[type=checkbox]:checked')).map(c => c.value);
+            if (preview.classList.contains('lta-cb-preview-fac')) {
+                const real = checked.filter(v => v !== '__CLEAR__');
+                preview.innerHTML = window._ltaFacPrvHtml(real);
+                preview.title = real.join('\n');
+                return;
+            }
             // Inline "please specify" input (Cause / Agent of Injury)
             const otherInp = document.getElementById(previewId.replace('-preview-', '-other-'));
             const hasOther = checked.some(v => /^others/i.test(v));
@@ -1616,6 +1644,7 @@
             });
             clearChk.checked = false; // uncheck the N/A box itself too (it's a trigger, not a state)
             preview.textContent = 'N/A';
+            preview.title = '';
         };
         // ─────────────────────────────────────────────────────────────────────
 
@@ -1647,7 +1676,7 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
             const row = btn.closest('.lta-ca-row');
             // Never remove the last row — just clear it instead
             if (list.querySelectorAll('.lta-ca-row').length <= 1) {
-                row.querySelectorAll('textarea').forEach(ta => ta.value = '');
+                row.querySelectorAll('textarea').forEach(ta => { ta.value = ''; window._ltaGrowOne(ta); });
                 return;
             }
             row.remove();
@@ -2002,13 +2031,7 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                         const openCount = entries.filter(e => e.status === 'Open').length;
                         const ongoingCount = entries.filter(e => e.status === 'Ongoing').length;
                         const closedCount = entries.filter(e => e.status === 'Closed').length;
-                        html += `<div class="lta-summary-bar" style="padding-top:10px;">
-                            <span class="lta-summary-pill" style="background:#e3f2fd;color:#1565c0;">${entries.length} ${entries.length === 1 ? 'Entry' : 'Entries'}</span>
-                            <span class="lta-summary-pill" style="background:#ffebee;color:#c62828;">${openCount} Open</span>
-                            <span class="lta-summary-pill" style="background:#fff3e0;color:#e65100;">${ongoingCount} Ongoing</span>
-                            <span class="lta-summary-pill" style="background:#e8f5e9;color:#2e7d32;">${closedCount} Closed</span>
-                            <span class="lta-summary-pill" style="background:#fff8e1;color:#f57f17;">Total: ${totalDL} Days Charged</span>
-                        </div>`;
+                        html += `<div class="lta-sum-line"><b>${entries.length}</b> ${entries.length === 1 ? 'entry' : 'entries'} · <b>${openCount}</b> open · ${ongoingCount} ongoing · ${closedCount} closed · <b>${totalDL}</b> days charged</div>`;
 
                         // ── Compact list rows — sorted by date of accident ────────────────
                         const sortedEntries = [...entries].sort((a,b) => {
@@ -2023,60 +2046,25 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                             // Find original index for edit/delete operations
                             const origIdx = entries.indexOf(e);
                             const { daysCharged: dl, method: dlMethod } = computeEntryDaysCharged(e);
-                            const dlLabel = dlMethod === 'na' ? 'N/A' : (dlMethod === 'scheduled' ? dl + ' (SC)' : dl + ' day' + (dl !== 1 ? 's' : ''));
-                            const dlBg = dlMethod === 'na' ? '#e0e0e0' : (dl > 0 ? '#c62828' : '#e8f5e9');
-                            const dlColor = dlMethod === 'na' ? '#888' : (dl > 0 ? 'white' : '#2e7d32');
-                            const statusColor = e.status === 'Closed' ? '#2e7d32' : e.status === 'Ongoing' ? '#e65100' : '#c62828';
-                            const statusBg   = e.status === 'Closed' ? '#e8f5e9' : e.status === 'Ongoing' ? '#fff3e0' : '#ffebee';
+                            const dlTxt = dlMethod === 'na' ? '—' : (dlMethod === 'scheduled' ? dl + ' days (SC)' : dl + ' day' + (dl !== 1 ? 's' : ''));
+                            const dlCls = (dlMethod !== 'na' && dl > 0) ? ' bad' : ' z';
+                            const stCls = e.status === 'Closed' ? 'closed' : e.status === 'Ongoing' ? 'ongoing' : 'open';
                             const classifLabel = ltaEntryClassLabel(e) || '—';
-                            const personLabel  = e.injuredPersonName === 'N/A' ? '<em style="color:#aaa;">N/A</em>' : (e.injuredPersonName || '<em style="color:#aaa;">—</em>');
+                            const personLabel  = e.injuredPersonName === 'N/A' ? 'N/A' : (e.injuredPersonName || '—');
                             const accidentDate = e.dateOfAccident || (e.dateReported ? `${e.dateReported}` : '—');
-                            const aiirLabel    = e.aiirNo || '<em style="color:#aaa;">No AIIR No.</em>';
-
-                            html += `<div class="lta-row-item" style="
-                                display:flex; align-items:center; gap:10px;
-                                padding:9px 14px; border-bottom:1px solid var(--border-color);
-                                background:var(--bg-card); transition:background 0.15s;
-                                cursor:pointer;"
-                                onmouseenter="this.style.background='var(--hover-bg,#f5f9f5)'"
-                                onmouseleave="this.style.background='var(--bg-card)'"
-                                onclick="openLtaModal('${pnSafe}',${origIdx},false)">
-
-                                <span style="background:#1b5e20;color:white;border-radius:50%;width:22px;height:22px;
-                                    display:inline-flex;align-items:center;justify-content:center;
-                                    font-size:0.65rem;font-weight:800;flex-shrink:0;">${idx+1}</span>
-
-                                <div style="flex:1;min-width:0;">
-                                    <div style="font-size:0.73rem;font-weight:700;color:var(--text-primary);
-                                        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                        ${aiirLabel}
-                                        <span style="font-weight:400;color:#888;font-size:0.65rem;margin-left:6px;">${accidentDate}</span>
-                                    </div>
-                                    <div style="font-size:0.63rem;color:#888;margin-top:1px;
-                                        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                        ${personLabel}${ltaEntryPersons(e).length > 1 ? ' +' + (ltaEntryPersons(e).length - 1) + ' more' : ''} · ${classifLabel}
-                                    </div>
-                                </div>
-
-                                <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                                    <span style="background:${dlBg};color:${dlColor};border-radius:10px;
-                                        padding:2px 8px;font-size:0.63rem;font-weight:800;">${dlLabel}</span>
-                                    <span style="background:${statusBg};color:${statusColor};border-radius:8px;
-                                        padding:2px 8px;font-size:0.63rem;font-weight:700;">${e.status||'Open'}</span>
-                                    ${(state.isEditing && canEdit) ? `
-                                    <button onclick="event.stopPropagation();openLtaModal('${pnSafe}',${origIdx},true)"
-                                        title="Edit entry"
-                                        style="background:#e3f2fd;color:#1565c0;border:1px solid #90caf9;border-radius:5px;
-                                            padding:3px 8px;font-size:0.62rem;font-weight:700;cursor:pointer;">
-                                        <i class="fas fa-pen"></i>
-                                    </button>
-                                    <button onclick="event.stopPropagation();removeLtaEntry('${pnSafe}',${origIdx})"
-                                        title="Delete entry"
-                                        style="background:transparent;color:#ef5350;border:1px solid #ef5350;border-radius:5px;
-                                            padding:3px 8px;font-size:0.62rem;cursor:pointer;">
-                                        <i class="fas fa-trash"></i>
-                                    </button>` : ''}
-                                </div>
+                            const aiirLabel    = e.aiirNo || '<em class="lr-none">No AIIR No.</em>';
+                            
+                            // One line per entry: AIIR No., date, person · classification, days charged, status (dot + word).
+                            html += `<div class="lta-row-item" onclick="openLtaModal('${pnSafe}',${origIdx},false)">
+                                <span class="lr-id">${aiirLabel}</span>
+                                <span class="lr-dt">${accidentDate}</span>
+                                <span class="lr-who">${personLabel}${ltaEntryPersons(e).length > 1 ? ' +' + (ltaEntryPersons(e).length - 1) + ' more' : ''} · ${classifLabel}</span>
+                                <span class="lr-dy${dlCls}">${dlTxt}</span>
+                                <span class="lr-st ${stCls}"><i></i>${e.status||'Open'}</span>
+                                ${(state.isEditing && canEdit) ? `<span class="lr-act">
+                                    <button onclick="event.stopPropagation();openLtaModal('${pnSafe}',${origIdx},true)" title="Edit entry" class="lr-btn lr-edit"><i class="fas fa-pen"></i></button>
+                                    <button onclick="event.stopPropagation();removeLtaEntry('${pnSafe}',${origIdx})" title="Delete entry" class="lr-btn lr-del"><i class="fas fa-trash"></i></button>
+                                </span>` : ''}
                             </div>`;
                         }); // end sortedEntries.forEach
                     }
@@ -2180,8 +2168,6 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
         }
 
         function _oshAutoEditMode() {
-            const _isPastYr = state.selectedYear < Math.max(...availableYears);
-            if (_isPastYr && !state.isAdmin) return; // past year — non-admin view-only
             if (!state.isEditing) {
                 state.isEditing = true;
                 document.body.classList.add('is-editing');
@@ -2315,6 +2301,14 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
 
  // kept as empty object for any legacy references
 
+// The registry keeps the entries of earlier years (the new year starts with a copy). These month tables must count only the selected year.
+function _ltaEntryInSelectedYear(e) {
+    const sy = (typeof state !== 'undefined' && state && state.selectedYear) ? parseInt(state.selectedYear) : 0;
+    if (!sy || !e || !e.dateOfAccident) return true;
+    const y = new Date(e.dateOfAccident).getFullYear();
+    return isNaN(y) || y === sy;
+}
+
 function computeMechanismFromLta(projects) {
     const MECHANISMS = [
         'Struck-By','Struck Against','Caught-In','Caught-On','Electric Shock',
@@ -2332,6 +2326,7 @@ function computeMechanismFromLta(projects) {
     (projects || []).forEach(p => {
         const entries = p.vals?.['lta-registry_entries'] || [];
         entries.forEach(e => {
+            if (!_ltaEntryInSelectedYear(e)) return;
             const mech = e.natureOfIncident;
             if (!mech || !mechCounts[mech]) return;
             const month = e.dateOfAccident ? new Date(e.dateOfAccident).getMonth() + 1 : null;
@@ -2394,6 +2389,7 @@ function computeFactorsFromLta(projects) {
     (projects || []).forEach(p => {
         const entries = p.vals?.['lta-registry_entries'] || [];
         entries.forEach(e => {
+            if (!_ltaEntryInSelectedYear(e)) return;
             const month = e.dateOfAccident ? new Date(e.dateOfAccident).getMonth() + 1 : null;
             if (!month || month < 1 || month > 12) return;
 
@@ -2438,6 +2434,7 @@ function computeAgentOfInjuryFromLta(projects) {
     (projects || []).forEach(p => {
         const entries = p.vals?.['lta-registry_entries'] || [];
         entries.forEach(e => {
+            if (!_ltaEntryInSelectedYear(e)) return;
             const month = e.dateOfAccident ? new Date(e.dateOfAccident).getMonth() + 1 : null;
             if (!month || month < 1 || month > 12) return;
             const raw = e.agentOfInjury;

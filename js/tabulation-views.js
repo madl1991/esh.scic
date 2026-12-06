@@ -100,7 +100,7 @@ function renderTabulation() {
         const cur = _tkCur(year);
 
         let html = `<table class="tab-kpm" style="min-width:1150px;">
-            <colgroup><col style="width:210px"><col>${months.map(() => '<col style="width:58px">').join('')}<col style="width:68px">${hasAccum ? '<col style="width:112px">' : ''}</colgroup>
+            <colgroup><col style="width:210px"><col style="width:88px">${months.map(() => '<col>').join('')}<col style="width:68px">${hasAccum ? '<col style="width:112px">' : ''}</colgroup>
             <thead><tr>
                 <th class="c1">Incident / Accident</th>
                 <th class="h-prev">Previous</th>
@@ -454,7 +454,6 @@ function renderTabulation() {
 
         
         <div class="sec-head" style="margin:10px 0 12px;border-radius:10px;">
-            <div class="sec-head-title">SCIC Incident / Accident Tabulation</div>
             <span class="sec-head-side">Showing data for ${year} · FM-ESH-01-42</span>
             <div class="sec-head-badges">
                 ${d.isAutoComputed ? `<span class="sec-pill sec-pill-yellow">${window.icon("bolt")} AUTO-COMPUTED</span>` : ''}

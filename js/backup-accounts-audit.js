@@ -2,8 +2,26 @@
 let backupManager = {
     backups: [],
     autoSaveInterval: null,
-    maxBackups: 10,
+    maxBackups: 10,            // per year: backups of 2027 never push out the backups of 2026
     autoSaveFrequency: 300000, // 5 minutes in milliseconds
+    checkEvery: 60000,         // the timer looks every minute; a backup is made when the last one of this year is 5 minutes old AND the data changed
+    lastError: null,
+    lastErrorYear: null,
+
+    // The year a backup belongs to. Older backups have no year tag: the app only had 2026 data when they were made,
+    // so the year of the backup date is used.
+    _yearOf(backup) {
+        const y = parseInt(backup && backup.year);
+        if (y) return y;
+        const t = new Date(backup && backup.timestamp).getFullYear();
+        return t || null;
+    },
+
+    errorMessage() {
+        if (this.lastError === 'storage_full') return 'Backup failed: the browser storage is full. Export a backup file, then delete old backups.';
+        if (this.lastError === 'wrong_year') return 'This backup is from ' + this.lastErrorYear + '. Switch to ' + this.lastErrorYear + ' first, then restore it.';
+        return 'Backup failed. Please try again.';
+    },
 
     _storageKey() {
         if (!state.currentUser?.email) return null;
@@ -11,11 +29,9 @@ let backupManager = {
     },
 
     init() {
-        // Only run backup system for admin accounts
-        if (!UserAccounts.isAdmin(state.currentUser?.email)) {
-            return;
-        }
-        this.loadBackupsFromStorage();
+        // This runs when the page loads, BEFORE anybody is logged in, so the account cannot be checked here
+        // (the old check always failed at this point and the auto-backup never started).
+        // The timer starts now and checks the account every time it fires.
         this.startAutoSave();
     },
 
@@ -31,11 +47,36 @@ let backupManager = {
         }
     },
 
+    // Returns true when saved. If the browser storage is full, the oldest AUTO backups are dropped one by one
+    // (never the newest one) until it fits. Returns false if even that is not enough.
     saveBackupsToStorage() {
         const key = this._storageKey();
-        if (!key) return;
-        const ownBackups = this.backups.filter(b => b.email === state.currentUser?.email);
-        localStorage.setItem(key, JSON.stringify(ownBackups));
+        if (!key) return false;
+        const own = this.backups.filter(b => b.email === state.currentUser?.email);
+        for (;;) {
+            try {
+                localStorage.setItem(key, JSON.stringify(own));
+                this.backups = own;
+                return true;
+            } catch (e) {
+                if (own.length <= 1) { this.lastError = 'storage_full'; return false; }
+                let idx = -1;
+                for (let i = own.length - 1; i > 0; i--) { if (!own[i].manual) { idx = i; break; } }
+                own.splice(idx > 0 ? idx : own.length - 1, 1);
+            }
+        }
+    },
+
+    // Remove the oldest backup of this year beyond the limit (auto ones first, manual ones last).
+    _trimYear(year) {
+        for (;;) {
+            const same = this.backups.filter(b => this._yearOf(b) === year);
+            if (same.length <= this.maxBackups) return;
+            let victim = null;
+            for (let i = same.length - 1; i >= 0; i--) { if (!same[i].manual) { victim = same[i]; break; } }
+            if (!victim) victim = same[same.length - 1];
+            this.backups = this.backups.filter(b => b !== victim);
+        }
     },
 
     createBackup(manual = false) {
@@ -43,41 +84,57 @@ let backupManager = {
 
         this.loadBackupsFromStorage();
 
+        this.lastError = null;
+        const year = parseInt(state.selectedYear) || new Date().getFullYear();
+        const json = JSON.stringify(state.projects);
+        let newId = Date.now();
+        while (this.backups.some(b => b.id === newId)) newId++;   // ids must be unique (two backups in the same millisecond)
         const backup = {
-            id: Date.now(),
+            id: newId,
             timestamp: new Date().toISOString(),
             email: state.currentUser.email,  // Always tag with owner
-            projects: JSON.parse(JSON.stringify(state.projects)),
+            year: year,                      // the year folder this data belongs to
+            projects: JSON.parse(json),
             manual: manual,
-            size: JSON.stringify(state.projects).length
+            size: json.length
         };
 
         this.backups.unshift(backup);
+        this._trimYear(year);
 
-        if (this.backups.length > this.maxBackups) {
-            this.backups = this.backups.slice(0, this.maxBackups);
-        }
-
-        this.saveBackupsToStorage();
+        if (!this.saveBackupsToStorage()) return false;
         return backup;
     },
 
     startAutoSave() {
-        this.autoSaveInterval = setInterval(() => {
-            if (state.isLoggedIn && state.currentUser) {
-                this.loadBackupsFromStorage(); // Always reload for current user first
-                this.createBackup(false);
-                // Auto-save to Firebase disabled — Save button only.
-                // Local backup still created every 5 minutes for safety.
-            }
-        }, this.autoSaveFrequency);
+        if (this.autoSaveInterval) return;   // never two timers
+        this.autoSaveInterval = setInterval(() => this._autoTick(), this.checkEvery);
     },
 
-    stopAutoSave() {
-        if (this.autoSaveInterval) {
-            clearInterval(this.autoSaveInterval);
+    _autoTick() {
+        try {
+            if (!state.isLoggedIn || !state.currentUser) return;
+            if (!UserAccounts.isAdmin(state.currentUser.email)) return;          // backups are for admin accounts
+            if (window._yearSwitching || window._projectsRefreshing) return;     // the data on screen is not settled
+            if (!state.projects || !state.projects.length) return;
+            const year = parseInt(state.selectedYear) || new Date().getFullYear();
+            this.loadBackupsFromStorage();
+            const last = this.backups.find(b => this._yearOf(b) === year);
+            if (last) {
+                if (Date.now() - new Date(last.timestamp).getTime() < this.autoSaveFrequency) return;      // not 5 minutes yet
+                if (JSON.stringify(last.projects) === JSON.stringify(state.projects)) return;             // nothing changed
+            }
+            if (!this.createBackup(false) && !this._warned) {
+                this._warned = true;
+                if (typeof showToast === 'function') showToast('Auto-backup could not be saved. The browser storage may be full.', 'warning', 7000);
+            }
+        } catch (e) {
+            console.error('Auto-backup failed:', e);
         }
     },
+
+    // The timer is not stopped on logout any more: it checks the login on every tick, so it also works after logging in again.
+    stopAutoSave() {},
 
     getBackupsForUser(email) {
         if (!state.currentUser || state.currentUser.email !== email) return [];
@@ -94,6 +151,16 @@ let backupManager = {
             console.error('Backup not found or does not belong to current user');
             return false;
         }
+
+        // A backup can only be restored into the year it came from. Otherwise 2026 data would be saved into the 2027 folder.
+        const backupYear = this._yearOf(backup);
+        const viewYear = parseInt(state.selectedYear);
+        if (backupYear && viewYear && backupYear !== viewYear) {
+            this.lastError = 'wrong_year'; this.lastErrorYear = backupYear;
+            return false;
+        }
+
+        this.createBackup(true);   // restore point: a copy of the current data, so a wrong restore can be undone
 
         state.projects = JSON.parse(JSON.stringify(backup.projects));
         state.filteredProjects = [...state.projects];
@@ -129,7 +196,7 @@ let backupManager = {
         const url = URL.createObjectURL(dataBlob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `esh_backup_${backup.timestamp.split('T')[0]}_${state.currentUser.email.split('@')[0]}.json`;
+        link.download = `esh_backup_${this._yearOf(backup)}_${backup.timestamp.split('T')[0]}_${state.currentUser.email.split('@')[0]}.json`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -152,10 +219,18 @@ let backupManager = {
                             resolve('wrong_account');
                             return;
                         }
+                        // Same rule as Restore: a file can only be imported into the year it came from.
+                        const fileYear = this._yearOf(backup);
+                        const viewYear = parseInt(state.selectedYear);
+                        if (fileYear && viewYear && fileYear !== viewYear) {
+                            this.lastError = 'wrong_year'; this.lastErrorYear = fileYear;
+                            resolve('wrong_year');
+                            return;
+                        }
+                        this.createBackup(true); // restore point of the CURRENT data, made before it is replaced
                         state.projects = backup.projects;
                         state.filteredProjects = [...state.projects];
                         saveUserData(currentEmail);
-                        this.createBackup(true); // Create a restore-point backup
                         render();
                         resolve(true);
                     } else {
@@ -190,7 +265,8 @@ let backupManager = {
 
 function showBackupRecoveryUI() {
     backupManager.loadBackupsFromStorage();
-    const userBackups = backupManager.getBackupsForUser(state.currentUser.email);
+    const _viewYear = parseInt(state.selectedYear) || new Date().getFullYear();
+    const userBackups = backupManager.getBackupsForUser(state.currentUser.email).filter(b => backupManager._yearOf(b) === _viewYear);
     const lastBackup = userBackups[0];
     const lastBackupTime = lastBackup ? backupManager.formatDate(lastBackup.timestamp) : 'Never';
     
@@ -201,7 +277,7 @@ function showBackupRecoveryUI() {
     const _bkRow = backup => `
                     <div class="backup-row">
                         <span class="backup-cell-date">${backupManager.formatDate(backup.timestamp)}</span>
-                        <span class="backup-cell-muted">${backup.manual ? 'Manual' : 'Auto'}</span>
+                        <span class="backup-cell-muted">${backup.manual ? 'Manual' : 'Auto'} &middot; ${backupManager._yearOf(backup)}</span>
                         <span class="backup-cell-muted">${backupManager.formatSize(backup.size)}</span>
                         <span class="backup-cell-muted">${backup.projects.length} projects</span>
                         <span class="backup-row-actions">
@@ -215,9 +291,9 @@ function showBackupRecoveryUI() {
             <p class="backup-summary">
                 <span class="backup-k">Last backup</span> ${lastBackupTime}
                 <span class="backup-sep">&middot;</span>
-                <span class="backup-k">Backups</span> ${userBackups.length} / ${backupManager.maxBackups}
+                <span class="backup-k">Backups ${_viewYear}</span> ${userBackups.length} / ${backupManager.maxBackups}
                 <span class="backup-sep">&middot;</span>
-                <span class="backup-k">Auto-save</span> every 5 minutes
+                <span class="backup-k">Auto-save</span> every 5 minutes, only when the data changed
             </p>
 
             <div class="backup-buttons">
@@ -265,17 +341,22 @@ function createManualBackup() {
         setTimeout(() => {
             changeTab('settings');
         }, 500);
+    } else {
+        showBackupStatus(backupManager.errorMessage(), 'error');
     }
 }
 
 function exportCurrentBackup() {
-    const userBackups = backupManager.getBackupsForUser(state.currentUser.email);
-    if (userBackups.length === 0) {
-        showBackupStatus('No backups to export', 'error');
+    // Export a fresh copy of the data on screen right now (it used to export the newest saved backup, which could be months old).
+    const fresh = backupManager.createBackup(true);
+    if (!fresh) {
+        showBackupStatus(backupManager.errorMessage(), 'error');
         return;
     }
-    backupManager.exportBackup(userBackups[0].id);
-    showBackupStatus('Backup exported successfully!', 'success');
+    backupManager.exportBackup(fresh.id);
+    const _sec = document.getElementById('backup-recovery-section');
+    if (_sec) _sec.innerHTML = showBackupRecoveryUI();
+    showBackupStatus('Backup of ' + fresh.year + ' exported successfully!', 'success');
 }
 
 function importBackupFile(input) {
@@ -286,6 +367,8 @@ function importBackupFile(input) {
         if (result === true) {
             showBackupStatus('Backup imported and restored successfully!', 'success');
             setTimeout(() => { changeTab('settings'); }, 500);
+        } else if (result === 'wrong_year') {
+            showBackupStatus(backupManager.errorMessage(), 'error');
         } else if (result === 'wrong_account') {
             showBackupStatus('Import failed: This backup file belongs to a different account. You can only import your own backup files.', 'error');
         } else {
@@ -302,7 +385,7 @@ function restoreBackupConfirm(backupId) {
 
     showModernDialog(
         'Restore Backup',
-        `Restore data from ${backupManager.formatDate(backup.timestamp)}? Your current data will be replaced.`,
+        `Restore ${backupManager._yearOf(backup)} data from ${backupManager.formatDate(backup.timestamp)}? Your current data will be replaced. A copy of the current data is saved first.`,
         true,
         'Restore'
     ).then(confirmed => {
@@ -313,7 +396,7 @@ function restoreBackupConfirm(backupId) {
                     changeTab('overall');
                 }, 500);
             } else {
-                showBackupStatus('Failed to restore backup', 'error');
+                showBackupStatus(backupManager.lastError === 'wrong_year' ? backupManager.errorMessage() : 'Failed to restore backup', 'error');
             }
         }
     });
@@ -394,7 +477,7 @@ function pGlobalSave() {
         const saveBtn = row.querySelector('.p-save-btn');
         if (saveBtn) {
             const match = saveBtn.id.match(/p-save-btn-(\d+)/);
-            if (match) savePersonnel(parseInt(match[1]));
+            if (match && typeof savePersonnel === 'function') savePersonnel(parseInt(match[1]));
         }
     });
     const editBtn = document.getElementById('p-global-edit-btn');

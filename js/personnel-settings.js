@@ -2243,22 +2243,32 @@ function updatePersonnelSummary() {
         ...Object.keys(counts).filter(p => !POS_ORDER.includes(p)).sort()
     ];
 
-    const pills = sorted.map(pos => {
-        const cnt   = counts[pos];
-        const icon  = POS_ICONS[pos]  || 'fa-user';
-        const color = POS_COLORS[pos] || '#546e7a';
-        const label = POS_LABELS[pos] || pos;
-        const bgLight = color + '12';
-        const posAttr = String(pos).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
-        return `<div title="${posAttr} — click to view list" data-pos="${posAttr}" onclick="openPositionListModal(this.dataset.pos)" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 14px 10px;border-right:1px solid var(--border-color);min-width:80px;flex:1;position:relative;gap:1px;cursor:pointer;transition:background 0.15s;overflow:hidden;background:${bgLight};" onmouseover="this.style.filter='brightness(0.96)'" onmouseout="this.style.filter=''">
-            <i class="fas ${icon}" style="position:absolute;bottom:-6px;right:-4px;font-size:2.6rem;color:${color};opacity:0.10;pointer-events:none;transform:rotate(-10deg);"></i>
-            <div style="font-size:1.4rem;font-weight:900;color:${color};line-height:1;position:relative;z-index:1;">${cnt}</div>
-            <div style="font-size:0.54rem;color:${color};font-weight:700;text-align:center;line-height:1.3;white-space:nowrap;opacity:0.8;position:relative;z-index:1;">${label}</div>
-            <div style="position:absolute;bottom:0;left:0;right:0;height:3px;background:${color};opacity:0.6;"></div>
-        </div>`;
-    }).join('');
+    // Corporate = the first ten positions in POS_ORDER (same order as before). Everything else is a project team.
+    const CORP_POS = [
+        'QESH Group Manager','QESH Deputy Manager',
+        'ESH Manager for Regulation & Compliance','ESH Manager for Project Implementation',
+        'Environmental and Sustainability Head',
+        'Corporate Physician','Corporate Nurse','Corporate Dentist','QESH Corp. DC','Corporate Safety Officer'
+    ];
 
-    summaryEl.innerHTML = pills;
+    // One tile per position. Looks come from styles.css (.ps-c, .ps-n, .ps-l). Click still opens the list.
+    const mkPill = pos => {
+        const cnt     = counts[pos];
+        const label   = POS_LABELS[pos] || pos;
+        const posAttr = String(pos).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+        return `<div class="ps-c" title="${posAttr} — click to view list" data-pos="${posAttr}" onclick="openPositionListModal(this.dataset.pos)">
+            <div class="ps-n">${cnt}</div>
+            <div class="ps-l">${label}</div>
+        </div>`;
+    };
+    const mkGroup = (title, list) => {
+        if (!list.length) return '';
+        const sum = list.reduce((t, p) => t + counts[p], 0);
+        return `<div class="ps-grp"><div class="ps-gl">${title} <i>${sum} personnel</i></div><div class="ps-grid">${list.map(mkPill).join('')}</div></div>`;
+    };
+
+    summaryEl.innerHTML = mkGroup('Corporate', sorted.filter(p => CORP_POS.includes(p)))
+                        + mkGroup('Project Teams', sorted.filter(p => !CORP_POS.includes(p)));
 }
 
 function openPositionListModal(pos) {

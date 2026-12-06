@@ -599,11 +599,11 @@ function osOpenModal(projectName, view) {
     const complianceBadge = document.getElementById('os-modal-compliance');
     const perc = typeof getPerc === 'function' ? getPerc(project, true) : null; // include finished projects' historical score, not a dash
     if (perc !== null && !_isCorpModal) {
-        complianceBadge.textContent = `✔ ${perc}% Compliant`;
+        complianceBadge.textContent = `${perc}% compliant`;
         // Text only, no pill. Lighter colors in dark mode so the text stays readable on the dark modal.
         const _dk = document.body.classList.contains('dark-mode');
         complianceBadge.style.background = 'none';
-        complianceBadge.style.color = perc >= 90 ? (_dk ? '#81c784' : '#1b5e20') : perc >= 75 ? (_dk ? '#ffb74d' : '#7a4a05') : (_dk ? '#ef9a9a' : '#b3261e');
+        complianceBadge.style.color = perc >= 90 ? (_dk ? '#81c784' : '#1b5e20') : perc >= 75 ? (_dk ? '#ffb74d' : '#E56020') : (_dk ? '#ef9a9a' : '#b3261e');
         complianceBadge.style.display = '';
     } else {
         complianceBadge.style.display = 'none';

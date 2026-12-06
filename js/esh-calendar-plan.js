@@ -625,12 +625,6 @@ function getEshKey(tabType, projName, trainIdx, monthIdx, field) {
     return `${year}|${tabType}|${projName}|${trainIdx}|${monthIdx}|${field}`;
 }
 
-function getDrillStorageIdx(drill, arrayIdx) {
-    if (drill._custom) return 500 + (drill._customIdx || 0);
-    return (drill.id !== undefined) ? drill.id : arrayIdx;
-}
-window.getDrillStorageIdx = getDrillStorageIdx; // expose globally for render() access
-
 function isMonthOverdue(monthIdx) {
     const now = new Date();
     const curYear = now.getFullYear();
@@ -790,15 +784,15 @@ function tabNavProject(tabType, region, delta) {
         window.renderNovEnvTab();
     } else if (tabType === 'env-monitoring' && typeof envRenderRegions === 'function') {
         envRenderRegions();
-    } else if (tabType === 'waste' && typeof wasteRenderRegions === 'function') {
-        wasteRenderRegions();
-        wasteUpdateSummary();
-    } else if (tabType === 'water' && typeof waterRenderRegions === 'function') {
-        waterRenderRegions();
-        waterUpdateSummary();
-    } else if (tabType === 'fuel' && typeof fuelRenderRegions === 'function') {
-        fuelRenderRegions();
-        fuelUpdateSummary();
+    } else if (tabType === 'waste' && typeof window.wasteRenderRegions === 'function') {
+        window.wasteRenderRegions();
+        if (typeof window.wasteUpdateSummary === 'function') window.wasteUpdateSummary();
+    } else if (tabType === 'water' && typeof window.waterRenderRegions === 'function') {
+        window.waterRenderRegions();
+        if (typeof window.waterUpdateSummary === 'function') window.waterUpdateSummary();
+    } else if (tabType === 'fuel' && typeof window.fuelRenderRegions === 'function') {
+        window.fuelRenderRegions();
+        if (typeof window.fuelUpdateSummary === 'function') window.fuelUpdateSummary();
     } else if (typeof render === 'function') {
         render();
     }
@@ -858,6 +852,8 @@ window._tabProjIdx = _tabProjIdx;
 // Prev | centered project name + status + "Project X of Y" | Next. No icons, no counts.
 // o: { tabType, region, projs, idx, proj, color, status (true = project status badge | html string | falsy) }
 function _tabProjHeader(o) {
+    // One project that has the same name as its region (CORPORATE): the banner already says it, so no header bar.
+    if (o.projs.length === 1 && String(o.proj.name || '').trim().toUpperCase() === String(o.region || '').trim().toUpperCase()) return '';
     const c = o.color || '#1b5e20';
     const multi = o.projs.length > 1;
     const statusHtml = (typeof o.status === 'string') ? o.status : projStatusBadge(o.proj, { cls: '' });
@@ -866,7 +862,7 @@ function _tabProjHeader(o) {
         <div style="flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:flex-start;">${multi ? _tabNavBtn(o.tabType, o.region, -1, o.idx, o.projs.length) : ''}</div>
         <div style="flex:0 1 auto;min-width:0;text-align:center;">
             <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;">
-                <span style="font-weight:700;font-size:0.76rem;color:${c};">${o.proj.name}</span>
+                <span style="font-weight:700;font-size:0.76rem;color:var(--text-primary,#000);">${o.proj.name}</span>
                 ${statusHtml}
             </div>
             ${sub}
@@ -961,12 +957,18 @@ function eshRenderRegionTable(tabType, region, regProjects, projIdx) {
     const container = document.getElementById(tableContainerId);
     if (!container || !proj) return;
 
+    const _addRowTip = isDrills ? 'Add client-required drill for this project only' : 'Add client-required training for this project only';
+    const _addRowBtn = (state && state.isAdmin)
+        ? `<button onclick="eshAddRowModal('${tabType}','${proj.name.replace(/'/g,"\\'")}')" title="${_addRowTip}" style="background:linear-gradient(135deg,#1b5e20,#388e3c);color:white;border:none;border-radius:7px;padding:5px 14px;font-size:0.7rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;"><i class="fas fa-plus-circle"></i> ADD ROW</button>`
+        : '';
     const navHtml = `
-        <div class="proj-nav-bar" style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:#e8f5e9;border-bottom:1px solid #c8e6c9;">
+        <div class="proj-nav-bar" style="display:flex;align-items:center;gap:8px;padding:8px 14px;background:#e8f5e9;border-bottom:1px solid #c8e6c9;">
+            <div style="flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:flex-start;">
             <button onclick="eshNavigateProject('${tabType}','${region}',-1)" ${projIdx===0?'disabled':''} style="background:${projIdx===0?'#ccc':'#f9a825'};color:#000;border:none;border-radius:6px;padding:5px 14px;font-size:0.72rem;font-weight:700;opacity:${projIdx===0?'0.4':'1'};">
                 <i class="fas fa-chevron-left"></i> Prev
             </button>
-            <div style="text-align:center;">
+            </div>
+            <div style="flex:0 1 auto;min-width:0;text-align:center;">
                 <div style="font-size:0.72rem;font-weight:800;color:#1b5e20;">
                     <i class="fas fa-building" style="margin-right:5px;"></i>${proj.name}${projStatusBadge(proj)}
                 </div>
@@ -975,9 +977,12 @@ function eshRenderRegionTable(tabType, region, regProjects, projIdx) {
                     return _po > 0 ? ' <span style="background:#fdecec;color:#c62828;padding:1px 8px;border-radius:9px;font-weight:800;margin-left:6px;">' + _po + ' overdue</span>' : '';
                 })()}</div>
             </div>
+            <div style="flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:8px;">
+            ${_addRowBtn}
             <button onclick="eshNavigateProject('${tabType}','${region}',1)" ${projIdx===regProjects.length-1?'disabled':''} style="background:${projIdx===regProjects.length-1?'#ccc':'#f9a825'};color:#000;border:none;border-radius:6px;padding:5px 14px;font-size:0.72rem;font-weight:700;opacity:${projIdx===regProjects.length-1?'0.4':'1'};">
                 Next <i class="fas fa-chevron-right"></i>
             </button>
+            </div>
         </div>`;
 
     let tableHtml = '';
@@ -1222,17 +1227,16 @@ function renderEshCalendar(tabType) {
             return '';
         })()}
         <div class="esh-cal-legend" style="flex-wrap:wrap;gap:10px 18px;">
-            <span style="font-weight:700;color:var(--text-primary);font-size:0.72rem;">FREQUENCY:</span>
+            ${tabType === 'esh-calendar-drills' ? `<span style="font-weight:700;color:var(--text-primary);font-size:0.72rem;">FREQUENCY:</span>
             <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#b3d9f7;border:1px solid #7ab8e8;"></div> Once a Year (Pastel Blue)</div>
             <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#fff9b0;border:1px solid #e0d44a;"></div> Twice a Year (Pastel Yellow)</div>
             <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#b8f0c0;border:1px solid #6bc97a;"></div> Quarterly (Pastel Green)</div>
-            <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#c8c8c8;border:1px solid #999;"></div> N/A – Not Applicable (Grey)</div>
-            <div style="width:1px;background:#ddd;align-self:stretch;"></div>
+            <div style="width:1px;background:#ddd;align-self:stretch;"></div>` : ''}
             <span style="font-weight:700;color:var(--text-primary);font-size:0.72rem;">STATUS:</span>
             <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#f9a825;"></div> Planned</div>
             <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#2e7d32;"></div> Completed</div>
             <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#c62828;"></div> Overdue</div>
-
+            <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#c8c8c8;border:1px solid #999;"></div> N/A – Not Applicable (Grey)</div>
         </div>
     `;
 
@@ -1284,6 +1288,8 @@ function renderEshCalendar(tabType) {
         if (el.id) _eshOpenSumRgns.push(el.id);
     });
     container.innerHTML = html;
+    // Tooltip for the padlock on region banners (view-only regions)
+    container.querySelectorAll('[id^="esh-banner-"] .fa-lock, [id^="esh-banner-"] [data-icon="lock"], [id^="esh-banner-"] .rb-lock').forEach(function(el) { if (!el.title) el.title = 'View only'; });
     // ── Restore previously opened regions / summary accordions ──
     _eshOpenRegions.forEach(function(id) {
         const el = document.getElementById(id);
@@ -1326,7 +1332,7 @@ function buildTrainingSingleTable(tabType, projects, trainings, storage, col) {
     let html = `<table class="esh-table esh-plain">
         <thead>
             <tr>
-                <th class="esh-th-name" rowspan="2">Training / Awareness</th>`;
+                <th class="esh-th-name" rowspan="2" style="width:280px;min-width:280px;max-width:280px;white-space:normal;line-height:1.3;">Training / Awareness</th>`;
     ESH_MONTHS.forEach(m => {
         html += `<th colspan="2" style="text-align:center;border-left:2px solid rgba(255,255,255,0.15);">${m.substring(0,3)}</th>`;
     });
@@ -1343,7 +1349,7 @@ function buildTrainingSingleTable(tabType, projects, trainings, storage, col) {
             const customIdx = trainingObj.customIdx;
             const storageIdx = isCustomEntry ? (500 + customIdx) : ti;
 
-            html += `<tr><td class="esh-td-name">
+            html += `<tr><td class="esh-td-name" style="width:280px;min-width:280px;max-width:280px;white-space:normal;overflow-wrap:anywhere;">
                 ${isCustomEntry ? '<span style="background:#e8f5e9;color:#1b5e20;border-radius:4px;font-size:0.55rem;font-weight:700;padding:1px 5px;margin-right:5px;vertical-align:middle;">CUSTOM</span>' : ''}
                 ${trainingLabel}
                 ${(isCustomEntry && isAdmin) ? `<button onclick="eshDeleteCustomRow('${tabType}','${projects[0]?projects[0].name.replace(/'/g,"\\'"):''}',${customIdx})" title="Remove this row" style="float:right;background:none;border:none;color:#c62828;cursor:pointer;font-size:0.75rem;padding:0 3px;opacity:0.6;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.6"><i class="fas fa-trash"></i></button>` : ''}
@@ -1423,12 +1429,12 @@ function buildTrainingSingleTable(tabType, projects, trainings, storage, col) {
                     </td>`;
                     const _editDisabled8 = (!(state && state.isEditing) && canEditActual) ? `disabled title="✏️ Press Edit button to enable input"` : '';
                     const dateDisabled8 = !canEditActual ? `disabled title="${isAdmin ? 'Admin can only set Plan — Superintendent inputs Actual dates.' : 'Read-only for your role/region'}"` : '';
-                    html += `<td class="${actualClass8}" style="position:relative;">` + (isPlanned8
+                    html += `<td class="${actualClass8}" style="position:relative;"${isPlanned8 ? ` onmouseenter="var b=this.querySelector('.esh-na8-btn');if(b)b.style.opacity=1" onmouseleave="var b=this.querySelector('.esh-na8-btn');if(b)b.style.opacity=0"` : ''}>` + (isPlanned8
                         ? `<input type="date" value="${actualVal8}" ${dateDisabled8 || _editDisabled8}
                             onchange="eshSetActual('${tabType}','${proj.name}',${storageIdx},${mi},this.value,this.closest('td'))">`
                         : '') +
-                        `<button ${_naBtnClick} title="${_naBtnTip}"
-                            style="display:block;margin:${isPlanned8?'2px auto 0':'auto'};background:${_canSetNA?'#bdbdbd':'#e0e0e0'};color:${_canSetNA?'#fff':'#aaa'};border:none;border-radius:3px;font-size:0.5rem;font-weight:700;padding:1px 5px;cursor:${_canSetNA?'pointer':'default'};line-height:1.4;width:100%;"
+                        `<button ${_naBtnClick} title="${_naBtnTip}" class="esh-na8-btn"
+                            style="${isPlanned8 ? 'position:absolute;left:2px;top:50%;transform:translateY(-50%);width:auto !important;opacity:0;' : 'display:block;margin:auto;'}background:${_canSetNA?'#bdbdbd':'#e0e0e0'};color:${_canSetNA?'#fff':'#aaa'};border:none;border-radius:3px;font-size:0.5rem;font-weight:700;padding:1px 5px;cursor:${_canSetNA?'pointer':'default'};line-height:1.4;${isPlanned8 ? '' : 'width:100%;'}"
                         >N/A</button>
                     </td>`;
                     return;
@@ -1475,16 +1481,6 @@ function buildTrainingSingleTable(tabType, projects, trainings, storage, col) {
     });
 
     html += `</tbody></table>`;
-    if (isAdmin) {
-        const _pn = projects[0] ? projects[0].name.replace(/'/g,"\\'") : '';
-        html += `<div style="position:sticky;left:0;box-sizing:border-box;padding:10px 14px;background:var(--bg-card);border-top:1px dashed var(--border-color);text-align:center;">
-            <button onclick="eshAddRowModal('${tabType}','${_pn}')"
-                style="background:linear-gradient(135deg,#1b5e20,#388e3c);color:white;border:none;border-radius:7px;padding:7px 18px;font-size:0.74rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
-                <i class="fas fa-plus-circle"></i> ADD ROW
-            </button>
-            <span style="font-size:0.63rem;color:var(--text-secondary);margin-left:10px;">Add client-required training for this project only</span>
-        </div>`;
-    }
     return html;
 }
 
@@ -1627,16 +1623,6 @@ function buildDrillsSingleTable(projects, storage, col) {
     });
 
     html += `</tbody></table>`;
-    if (isAdmin) {
-        const _pn2 = projects[0] ? projects[0].name.replace(/'/g,"\\'") : '';
-        html += `<div style="position:sticky;left:0;box-sizing:border-box;padding:10px 14px;background:var(--bg-card);border-top:1px dashed var(--border-color);text-align:center;">
-            <button onclick="eshAddRowModal('esh-calendar-drills','${_pn2}')"
-                style="background:linear-gradient(135deg,#1b5e20,#388e3c);color:white;border:none;border-radius:7px;padding:7px 18px;font-size:0.74rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
-                <i class="fas fa-plus-circle"></i> ADD ROW
-            </button>
-            <span style="font-size:0.63rem;color:var(--text-secondary);margin-left:10px;">Add client-required drill for this project only</span>
-        </div>`;
-    }
     return html;
 }
 
@@ -2157,25 +2143,18 @@ function renderCorpDrillsTab() {
 
     let html = `<div class="esh-cal-wrap">
         <div class="esh-cal-legend" style="flex-wrap:wrap;gap:10px 18px;">
-            <span style="font-weight:700;color:var(--text-primary);font-size:0.72rem;">FREQUENCY:</span>
-            <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#43a047;"></div>Quarterly — Earthquake</div>
-            <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#fdd835;border:1px solid #c8a800;"></div>Twice a Year — Fire</div>
-            <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#42a5f5;"></div>Once a Year — Explosion / Bomb / Weather</div>
-            <div style="width:1px;background:#ddd;align-self:stretch;"></div>
             <span style="font-weight:700;color:var(--text-primary);font-size:0.72rem;">STATUS:</span>
             <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#2e7d32;"></div>Completed</div>
             <div class="esh-cal-legend-item"><div class="esh-cal-legend-box" style="background:#c62828;"></div>Overdue</div>
-            <div class="esh-cal-legend-item" style="margin-left:auto;"><span style="color:#1b5e20;padding:2px 6px;font-size:0.6rem;font-weight:700;">ADMIN ONLY</span></div>
         </div>
         <div class="corp-drills-table-outer">
-            <div class="corp-drills-table-header-bar">
-                <i class="fas fa-building-columns" style="margin-right:6px;"></i>
-                <strong>CORPORATE Drills &amp; Activities</strong> — For the Corporate Office only.
-                ${canEdit ? 'Click <strong>Plan</strong> cell to schedule. Enter <strong>Actual</strong> date upon completion.' : ('' + window.icon("lock") + ' View only — Admin can edit.')}
+            <div class="corp-drills-table-header-bar" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <span>${canEdit ? 'Click <strong>Plan</strong> cell to schedule. Enter <strong>Actual</strong> date upon completion.' : ('' + window.icon("lock") + ' View only — Admin can edit.')}</span>
+                ${canEdit ? `<button onclick="eshCorpDrillAddRow()" title="Add client-required drills or additional trainings not in the standard list" style="background:linear-gradient(135deg,#1b5e20,#388e3c);color:white;border:none;border-radius:7px;padding:5px 14px;font-size:0.7rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;"><i class="fas fa-plus-circle"></i> ADD ROW</button>` : ''}
             </div>
             <div style="overflow-x:auto;"><table class="esh-table esh-plain">
                 <thead><tr>
-                    <th class="esh-th-name" rowspan="2" style="min-width:260px;">Drill / Training / Activity</th>
+                    <th class="esh-th-name" rowspan="2" style="width:180px;min-width:180px;max-width:180px;white-space:normal;line-height:1.3;">Drill / Training / Activity</th>
                     <th class="esh-th-freq" rowspan="2" style="text-align:center;min-width:90px;">Frequency</th>`;
 
     ESH_MONTHS.forEach(m => { html += `<th colspan="2" style="text-align:center;border-left:2px solid rgba(255,255,255,0.15);">${m.substring(0,3)}</th>`; });
@@ -2191,7 +2170,7 @@ function renderCorpDrillsTab() {
         const storageIdx = isCustom ? (1000 + customIdx) : di;
 
         html += `<tr>
-            <td class="esh-td-name" style="min-width:260px;">
+            <td class="esh-td-name" style="width:180px;min-width:180px;max-width:180px;white-space:normal;overflow-wrap:anywhere;">
                 ${isCustom ? '<span style="background:#e8f5e9;color:#1b5e20;border-radius:4px;font-size:0.55rem;font-weight:700;padding:1px 5px;margin-right:5px;vertical-align:middle;">CUSTOM</span>' : ''}
                 ${drill.name}
                 ${(isCustom && canEdit) ? `<button onclick="eshCorpDrillDeleteRow(${customIdx})" title="Remove this row" style="float:right;background:none;border:none;color:#c62828;cursor:pointer;font-size:0.75rem;padding:0 3px;opacity:0.6;" onmouseover="this.style.opacity=1" onmouseout="this.style.opacity=0.6"><i class="fas fa-trash"></i></button>` : ''}
@@ -2228,14 +2207,6 @@ function renderCorpDrillsTab() {
 
     html += `</tbody></table></div></div>`;
 
-    if (canEdit) {
-        html += `<div style="padding:12px 0 0;text-align:center;">
-            <button onclick="eshCorpDrillAddRow()" style="background:linear-gradient(135deg,#1b5e20,#388e3c);color:white;border:none;border-radius:7px;padding:7px 18px;font-size:0.74rem;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
-                <i class="fas fa-plus-circle"></i> ADD ROW
-            </button>
-            <span style="font-size:0.63rem;color:var(--text-secondary);margin-left:10px;">Add client-required drills or additional trainings not in the standard list</span>
-        </div>`;
-    }
     html += `</div>`;
     container.innerHTML = html;
 }

@@ -198,8 +198,50 @@ const ProjectsDB = {
         return payload;
     },
 
+    // ── What each account may write (same ownership as UserAccounts.checkPermission) ───────────────────────────
+    // Superintendent = safety + health keys, own region.  PCO / Envi head = environmental keys.
+    // A key that no list knows is always written, so an edit can never be dropped silently.
+    // Reason: every save used to write the WHOLE project, so a stale copy held by one role overwrote
+    // newer data that another role had just saved in the same project.
+    _SUPER_VALS_PREFIXES: ['exposures', 'medical', 'activities', 'lta-registry', 'osh-nov', 'kpm', 'dole', 'doe', 'doe-permit',
+                           'cshp', 'reg', 'nov', 'got', 'audit', 'health-report', 'rates'],
+    _SUPER_OR_ADMIN_TOP_FIELDS: ['status', 'dateStarted', 'dateFinished', 'isRenewable', 'auditData', 'doePdfFiles',
+                                 'workStoppageDate', 'workResumeDate', 'oshData', 'carryPrev'],
+    _isSuperValsKey(k) {
+        if (this._isEnvValsKey(k)) return false;
+        return this._SUPER_VALS_PREFIXES.some(p => k === p || k.startsWith(p + '_') || k.startsWith(p + '-'));
+    },
+
+    // Returns the data this account may write for this project. null = write nothing.
+    async _scopedForCurrentUser(ref, project, sanitized) {
+        const email = (window.firebaseAuth && window.firebaseAuth.currentUser && window.firebaseAuth.currentUser.email) ||
+                      ((typeof state !== 'undefined' && state.currentUser) ? state.currentUser.email : null);
+        const info = (window.UserAccounts && email) ? window.UserAccounts.getUserInfo(email) : null;
+        const role = info && info.role;
+        if (role !== 'superintendent' && role !== 'pco' && role !== 'envi_head') return sanitized; // admin and others: unchanged
+        const norm = s => String(s || '').trim().toUpperCase();
+        if (role !== 'envi_head' && norm(info.region) !== norm(project.region)) return null;       // not this account's region
+        const snap = await window.firebase.getDoc(ref);
+        if (!snap.exists()) return sanitized;                                                       // new project doc: create it in full
+        const out = {};
+        Object.keys(sanitized).forEach(k => {
+            if (k === 'vals') return;
+            if (role !== 'superintendent' && this._SUPER_OR_ADMIN_TOP_FIELDS.includes(k)) return;  // PCO / envi head never write these
+            out[k] = sanitized[k];
+        });
+        if (sanitized.vals && typeof sanitized.vals === 'object') {
+            out.vals = {};
+            Object.keys(sanitized.vals).forEach(k => {
+                if (role === 'superintendent' ? this._isEnvValsKey(k) : this._isSuperValsKey(k)) return;
+                out.vals[k] = sanitized.vals[k];
+            });
+        }
+        return out;
+    },
+
     async saveProject(year, project) {
         if (!window.firebaseDb || !window.firebase) return false;
+        if (window._yearSwitching) return false; // year switch in progress: in-memory projects may belong to another year
         if (window._projectsRefreshing) {
             // Screen is still showing older cached data; saving now could overwrite newer values.
             if (typeof showToast === 'function') showToast('Loading the latest data. Please save again in a moment.', 'info', 2500);
@@ -213,9 +255,10 @@ const ProjectsDB = {
             // We do NOT use dotted-path keys (e.g. "vals.some key with spaces/dots")
             // because Firestore rejects paths containing '.', '/', '[', ']', '*', '~'.
             // Instead, we write the entire project object with setDoc+merge=true.
-            // Firestore Security Rules handle what each role may or may not write —
-            // the app does not pre-filter fields; that is the rules' responsibility.
-            await window.firebase.setDoc(ref, sanitized, { merge: true });
+            // Each account writes only what it owns (see _scopedForCurrentUser). Maps merge key by key.
+            const payload = await this._scopedForCurrentUser(ref, project, sanitized);
+            if (payload === null) return true; // project of another region: nothing to write
+            await window.firebase.setDoc(ref, payload, { merge: true });
             return true;
         } catch(e) {
             if (e?.code === 'permission-denied' || e?.code === 'PERMISSION_DENIED') {
@@ -790,6 +833,9 @@ async function saveToFirebase() {
     if (window._appInitializing) {
         return false;
     }
+    if (window._yearSwitching) {
+        return false; // year switch in progress: never save while selectedYear and state.projects can disagree
+    }
     window._isSaving = true;
 
     const currentEmail = state.currentUser?.email;
@@ -980,12 +1026,34 @@ function ensurePlantProjects() {
     state.filteredProjects = [...state.projects];
 }
 
+// The dashboard opens on the CURRENT year. If that year has not been opened yet (e.g. Jan 1, before the admin opens it),
+// start on the latest year that exists and remember the wanted year so the admin can be asked to open it.
+async function eshResolveStartYear() {
+    try {
+        const uid = getDataSourceUserId();
+        const minY = (typeof YEAR_RANGE !== 'undefined') ? YEAR_RANGE.min : 2026;
+        const wanted = state.selectedYear;
+        let y = wanted;
+        while (y > minY) {
+            const snap = await window.firebase.getDoc(window.firebase.doc(window.firebaseDb, 'users', uid, 'years', String(y)));
+            if (snap.exists()) break;
+            y--;
+        }
+        if (y !== wanted) {
+            state.selectedYear = y;
+            window._eshYearNotOpen = wanted;
+            if (typeof updateYearDisplay === 'function') updateYearDisplay();
+        }
+    } catch (e) { /* offline or no access: keep the year as it is */ }
+}
+
 async function loadAllProjectsAndFilter() {
     if (!firebaseReady || !window.firebaseDb) {
         return;
     }
 
     try {
+        await eshResolveStartYear();
         const dataUserId = getDataSourceUserId();
         const selectedYear = state.selectedYear;
         const CACHE_KEY = `esh_projects_cache_${dataUserId}`;
@@ -1559,9 +1627,12 @@ function setupAuthObserver() {
             } finally {
                 hideLoadingScreen(); // runs even if the load fails, so the user is never stuck
             }
+            if (typeof eshPromptOpenNewYear === 'function') eshPromptOpenNewYear(); // current year not opened yet (Jan 1)
             // Hold _appInitializing for 3.5s so the initial RowSaveManager snapshot
             // doesn't trigger auto-saves immediately after login.
             setTimeout(() => { window._appInitializing = false; }, 3500);
+            // Pick up old-year data entered after the new year was opened (see eshRefreshCarriedPrevious)
+            setTimeout(() => { if (typeof eshAutoRefreshCarry === 'function') eshAutoRefreshCarry(); }, 4500);
 
             // Attach real-time onSnapshot listener for collaborative sync
             if (window.RowSaveManager) {

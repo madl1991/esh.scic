@@ -735,8 +735,19 @@
             }
         }
 
+        // Theme switch: the table rows and the Full Name cell fade their background (0.15s, for hover),
+        // but text color and the other cells change at once. That showed white text on a light row for a moment.
+        // For this one switch, tables take no transition, so every cell changes in the same frame.
+        function eshThemeInstant(fn) {
+            var h = document.documentElement;
+            h.classList.add('theme-switching');
+            fn();
+            void h.offsetWidth;
+            requestAnimationFrame(function () { requestAnimationFrame(function () { h.classList.remove('theme-switching'); }); });
+        }
+
         function enableDarkMode() {
-            document.body.classList.add('dark-mode');
+            eshThemeInstant(function () { document.body.classList.add('dark-mode'); });
             state.darkMode = true;
             localStorage.setItem('esh_theme_preference', 'dark');
             updateThemeIcon();
@@ -744,7 +755,7 @@
         }
 
         function disableDarkMode() {
-            document.body.classList.remove('dark-mode');
+            eshThemeInstant(function () { document.body.classList.remove('dark-mode'); });
             state.darkMode = false;
             localStorage.setItem('esh_theme_preference', 'light');
             updateThemeIcon();
@@ -806,13 +817,9 @@
                 availableYears.push(year);
             }
             
-            const savedYear = localStorage.getItem('esh_selected_year');
-            if (savedYear && availableYears.includes(parseInt(savedYear))) {
-                state.selectedYear = parseInt(savedYear);
-            } else {
-                const currentYear = new Date().getFullYear();
-                state.selectedYear = availableYears.includes(currentYear) ? currentYear : availableYears[availableYears.length - 1];
-            }
+            // Always start on the CURRENT year (not the last year used), so nobody types into an old year by mistake.
+            const currentYear = new Date().getFullYear();
+            state.selectedYear = availableYears.includes(currentYear) ? currentYear : availableYears[availableYears.length - 1];
             
             renderYearOptions();
             updateYearDisplay();
@@ -841,7 +848,6 @@
         }
 
         function toggleYearDropdown() {
-            if (!state.isAdmin) return;
             const dropdown = document.getElementById('year-dropdown');
             dropdown.classList.toggle('hidden');
             
@@ -863,10 +869,6 @@
         }
 
         async function requestYearSwitch(newYear) {
-            if (!state.isAdmin) {
-                showToast('Only admin accounts can switch years.', 'error');
-                return;
-            }
             if (newYear === state.selectedYear) {
                 toggleYearDropdown();
                 return;
@@ -874,10 +876,41 @@
 
             toggleYearDropdown();
 
+            const gate = await eshNonAdminYearAllowed(newYear);
+            if (!gate.ok) { showToast(gate.msg, 'warning', 6000); return; }
+
             const confirmed = await showYearSwitchDialog(state.selectedYear, newYear);
             if (confirmed) {
                 await switchYear(newYear);
+                if (state.selectedYear === newYear && newYear < new Date().getFullYear()) {
+                    showToast('You are now in ' + newYear + ' (a past year). Data you enter will be saved to ' + newYear + '.', 'warning', 6000);
+                }
             }
+        }
+
+        // Jan 1: the current year has no data yet. Admin is asked to open it (carry-forward runs from the admin's data).
+        function eshPromptOpenNewYear() {
+            const y = window._eshYearNotOpen;
+            window._eshYearNotOpen = null;
+            if (!y) return;
+            if (!state.isAdmin) {
+                showToast(y + ' is not open yet. You are on ' + state.selectedYear + '. Please ask the admin to open ' + y + '.', 'warning', 9000);
+                return;
+            }
+            setTimeout(async () => {
+                const ok = await uxDialog({
+                    id: 'year-open-dialog-overlay', zIndex: 99999, tone: 'warn', icon: 'fa-calendar-plus',
+                    title: 'Open ' + y + '?',
+                    message: y + ' has no data yet. You are on ' + state.selectedYear + '.',
+                    notes: [
+                        { icon: 'fa-forward', html: '<strong>Carried over:</strong> Running YTD becomes Previous, permits, approvals and NOVs.' },
+                        { icon: 'fa-eraser', html: '<strong>Starts blank:</strong> SMR, CMR, DOE, DOLE reports, AEDR and AMR.' },
+                        { icon: 'fa-shield-alt', html: 'Data of <strong>' + state.selectedYear + '</strong> stays saved and can still be edited.' }
+                    ],
+                    confirmText: 'Open ' + y
+                });
+                if (ok) await switchYear(y);
+            }, 800);
         }
 
         function showYearSwitchDialog(fromYear, toYear) {
@@ -903,9 +936,30 @@
             });
         }
 
+        // A project whose Date Finished is in an EARLIER year does not continue into this year.
+        // This is checked against the saved data of every earlier year, because the Date Finished can be set in the earlier year
+        // AFTER this year was already opened. The project's data in this year is NOT deleted. It is only hidden, and it comes back
+        // with its data if the Date Finished of the earlier year is cleared.
+        function eshFinishedInEarlierYear(projectName, year) {
+            year = parseInt(year);
+            if (!year || !state.yearProjectCache) return false;
+            const minYear = (typeof YEAR_RANGE !== 'undefined') ? YEAR_RANGE.min : 2026;
+            for (let y = minYear; y < year; y++) {
+                const list = state.yearProjectCache.get(y);
+                if (!list) continue;
+                const p = list.find(x => x.name === projectName);
+                if (!p || !p.dateFinished) continue;
+                const fy = parseInt(String(p.dateFinished).split('-')[0]);
+                if (fy && fy < year) return true;
+            }
+            return false;
+        }
+        window.eshFinishedInEarlierYear = eshFinishedInEarlierYear;
+
         function filterProjectsByYear(projects, selectedYear) {
             return projects.filter(project => {
                 if (project.region === 'CORPORATE' || project.region === 'PLANT OPERATIONS') return true;
+                if (eshFinishedInEarlierYear(project.name, selectedYear)) return false;
 
                 const startYear = project.dateStarted ? parseInt(project.dateStarted.split('-')[0]) : null;
                 
@@ -945,7 +999,301 @@
             }
         }
 
+        // ── New-year starting data for one project (used when the new year has no saved data yet) ──
+        // Kept as-is : permits, approvals, NOVs (they run until project completion), EMB facility names, Care-of-Client / N/A flags.
+        // Reset      : GOT, KPM, Audit, and the periodic report records of the old year:
+        //              SMR, CMR, DOE (submission dates, reference numbers), DOLE WAIR/RSO/MOM/AEDR/AMR (and the AEDR/AMR N/A flags).
+        //              Reset by report period, not by the date typed in. The Q4 / H2 report of the old year is submitted in January of the
+        //              new year, but it stays in the OLD year's data, so it is never copied and never shows as done in the new year.
+        // Record lists (LTA registry, NOV lists) are copied whole. They hold objects, not monthly numbers.
+        // Total Exposures: "Previous" (column 0) = the old year's Running YTD, same formula as the table:
+        //   Total Manpower = average of months with data | Total Exposed Manhour = sum of months
+        //   Man-hour to date = old base + sum of months   | No. of Days w/o LTA = old Previous + sum of months (up to the finish month)
+        // Other monthly numbers : "Previous" = old Previous + that year's months (accumulated up to December). Nothing at all = blank.
+        function eshCarryForwardProject(p, oldYear) {
+            const AS_IS = ['permits_', 'emb_', 'cshp_', 'dole_', 'doe_', 'doe-permit_', 'reg_', 'nov_', 'nov-env_'];
+            const RESET = ['got_', 'kpm_', 'audit_'];
+            const TO_DATE_KEY = 'exposures_Total Exposed Man-hour to date';
+            const MANHOUR_KEY = 'exposures_Total Exposed Manhour';
+            const carried = JSON.parse(JSON.stringify(p));
+            const src = p.vals || {};
+            const prev = {};   // baseline: the "Previous" values set here (lets eshRefreshCarriedPrevious tell a typed value from a carried one)
+            if (carried.vals) {
+                Object.keys(carried.vals).forEach(key => {
+                    const isReportRecord = key.startsWith('dole_') ||
+                        (key.startsWith('emb_') && /(Submission Date|Reference No\.?)$/.test(key)) ||
+                        (key.startsWith('doe_') && /Submission Date$/.test(key));
+                    if (isReportRecord) { delete carried.vals[key]; return; }
+                    if (key === 'emb_extra_smr' || key === 'emb_extra_cmr') {                         // extra SMR/CMR rows: keep the row and facility, blank date + ref no.
+                        if (Array.isArray(carried.vals[key])) carried.vals[key].forEach(r => {
+                            if (!r || typeof r !== 'object') return;
+                            ['sd', 'rn'].forEach(f => { if (r[f] && typeof r[f] === 'object') Object.keys(r[f]).forEach(per => { r[f][per] = ''; }); });
+                        });
+                        return;
+                    }
+                    if (AS_IS.some(pfx => key.startsWith(pfx))) return;
+                    if (RESET.some(pfx => key.startsWith(pfx))) { delete carried.vals[key]; return; }
+                    const arr = carried.vals[key];
+                    if (!Array.isArray(arr) || arr.length < 13) return;
+                    if (arr.some(v => v !== null && typeof v === 'object')) return;                  // record list: keep whole
+                    if (key.startsWith('env-monthly-report_')) { carried.vals[key] = new Array(14).fill(null); return; } // dates: nothing to add up
+                    if (key === TO_DATE_KEY) return;                                                  // handled below
+                    if (key === 'exposures_Total Manpower') {                                         // Running YTD = average
+                        let sum = 0, cnt = 0;
+                        for (let i = 1; i <= 12; i++) { const v = parseFloat(arr[i]); if (!isNaN(v) && v > 0) { sum += v; cnt++; } }
+                        const na = new Array(14).fill(null);
+                        na[0] = cnt > 0 ? Math.round(sum / cnt) : null;
+                        carried.vals[key] = na;
+                        prev[key] = na[0];
+                        return;
+                    }
+                    if (key === 'exposures_No. of Days w/o LTA') {                                    // continuous count: old Previous + this year's days, stops after the finish month
+                        let sum = parseFloat(arr[0]) || 0;
+                        for (let i = 1; i <= 12; i++) {
+                            if (typeof isMonthAfterProjectFinish === 'function' && isMonthAfterProjectFinish(p, i, oldYear)) continue;
+                            const v = parseFloat(arr[i]);
+                            if (!isNaN(v) && v > 0) sum += v;
+                        }
+                        const nd = new Array(14).fill(null);
+                        nd[0] = sum > 0 ? sum : null;
+                        carried.vals[key] = nd;
+                        prev[key] = nd[0];
+                        return;
+                    }
+                    if (key.startsWith('rates_')) { carried.vals[key] = new Array(14).fill(null); return; } // LTIR / TRIR / Severity are computed: the table recalculates their Previous
+                    // New Previous = old Previous + this year's months (same as "Accumulated" = Previous + Total), so the history typed
+                    // into the first year's Previous column is never lost. Man-hour to date and Days w/o LTA already follow this rule.
+                    const _oldPrev = parseFloat(String(arr[0] === null || arr[0] === undefined ? '' : arr[0]).replace(/,/g, ''));
+                    let ytd = isNaN(_oldPrev) ? 0 : _oldPrev, hasAny = ytd !== 0;
+                    for (let i = 1; i <= 12; i++) {
+                        const v = parseFloat(arr[i]);
+                        if (!isNaN(v) && v !== 0) { ytd += v; hasAny = true; }
+                    }
+                    const newArr = new Array(14).fill(null);
+                    newArr[0] = hasAny ? ytd : null;
+                    carried.vals[key] = newArr;
+                    prev[key] = newArr[0];
+                });
+                let mh = 0;
+                const mhArr = src[MANHOUR_KEY];
+                if (Array.isArray(mhArr)) for (let i = 1; i <= 12; i++) { const v = parseFloat(mhArr[i]); if (!isNaN(v) && v > 0) mh += v; }
+                const base = parseFloat(src[TO_DATE_KEY] ? src[TO_DATE_KEY][0] : 0) || 0;
+                if (base + mh > 0) {
+                    const td = new Array(14).fill(null);
+                    td[0] = base + mh;
+                    carried.vals[TO_DATE_KEY] = td;
+                    prev[TO_DATE_KEY] = td[0];
+                }
+            }
+            carried.oshData = {}; // fresh osh for new year
+            carried.carryPrev = { fromYear: oldYear, values: prev };
+            return carried;
+        }
+
+        // ── Keep the new year's "Previous" in step with the old year ───────────────────────────────────
+        // Data entered in the old year AFTER the new year was opened (late Dec man-hours, days w/o LTA, ...) must still
+        // reach the new year. For every project made by the carry-forward, the "Previous" values are recalculated from the
+        // old year. A value that someone TYPED into the new year's Previous cell is never replaced.
+        function eshRefreshCarriedPrevious(curProjects, oldProjects, oldYear, onKey) {
+            const changed = [];
+            const byName = new Map((oldProjects || []).map(p => [p.name, p]));
+            const empty = v => v === null || v === undefined || v === '';
+            const same = (a, b) => (empty(a) || empty(b)) ? (empty(a) && empty(b)) : (parseFloat(a) === parseFloat(b));
+            (curProjects || []).forEach(p => {
+                const old = byName.get(p.name);
+                if (!old || !p.carryPrev || p.carryPrev.fromYear !== oldYear) return;   // not made by the carry-forward from this year
+                const fresh = eshCarryForwardProject(old, oldYear).carryPrev.values;
+                let touched = false;
+                Object.keys(fresh).forEach(key => {
+                    const baseline = p.carryPrev.values ? p.carryPrev.values[key] : undefined;
+                    const cur = (p.vals && Array.isArray(p.vals[key])) ? p.vals[key][0] : null;
+                    if (!same(cur, baseline)) return;          // typed by a user: keep it
+                    if (same(fresh[key], baseline)) return;    // the old year did not change
+                    if (!p.vals) p.vals = {};
+                    if (!Array.isArray(p.vals[key])) p.vals[key] = new Array(14).fill(null);
+                    p.vals[key][0] = fresh[key];
+                    if (!p.carryPrev.values) p.carryPrev.values = {};
+                    p.carryPrev.values[key] = fresh[key];
+                    if (onKey) onKey(p, key);
+                    touched = true;
+                });
+                if (touched) changed.push(p);
+            });
+            return changed;
+        }
+
+        // ── LIVE: right after a row of the old year is saved, push the change into the next year ──────────
+        // The next year's project is read fresh from the database, so months other users just typed there are never
+        // overwritten: only the changed "Previous" keys are written (and their record in carryPrev).
+        const _eshPushTimers = new Map();
+        function eshPushCarryForward(year, projectName) {
+            year = parseInt(year);
+            if (!year || !projectName) return;
+            const k = year + '|' + projectName;
+            clearTimeout(_eshPushTimers.get(k));
+            _eshPushTimers.set(k, setTimeout(() => { _eshPushTimers.delete(k); _eshPushCarryNow(year, projectName); }, 1200));
+        }
+        async function _eshPushCarryNow(year, projectName) {
+            try {
+                if (window._yearSwitching || !window.firebaseReady || !window.firebaseDb || !window.ProjectsDB) return;
+                const nextYear = year + 1;
+                if (typeof availableYears !== 'undefined' && availableYears.indexOf(nextYear) === -1) return;   // next year not offered yet
+                const email = window.firebaseAuth && window.firebaseAuth.currentUser && window.firebaseAuth.currentUser.email;
+                const me = (window.UserAccounts && email) ? (UserAccounts.getUserInfo(email) || {}) : {};
+                const norm = x => String(x || '').trim().toUpperCase();
+                const src = (parseInt(state.selectedYear) === year ? state.projects.find(p => p.name === projectName) : null)
+                         || ((state.yearProjectCache && state.yearProjectCache.get(year)) || []).find(p => p.name === projectName);
+                if (!src) return;
+                // Only the accounts that own these fields write them (admin, or the superintendent of the project's region).
+                if (!(me.role === 'admin' || (me.role === 'superintendent' && norm(me.region) === norm(src.region)))) return;
+                const ref = window.ProjectsDB.getDocRef(nextYear, projectName);
+                // Read and write in ONE transaction: if anyone saves this project in between, Firestore re-runs the
+                // function with the newest data, so months typed by other users in the next year are never overwritten.
+                const _compute = (snap) => {
+                    if (!snap.exists()) return null;                          // next year has not been opened
+                    const next = snap.data();
+                    const keys = [];
+                    eshRefreshCarriedPrevious([next], [src], year, (p, key) => keys.push(key));
+                    if (!keys.length) return null;
+                    const payload = { vals: {}, carryPrev: { fromYear: year, values: {} },
+                                      _updatedBy: email || '', _updatedAt: new Date().toISOString() };
+                    keys.forEach(key => { payload.vals[key] = next.vals[key]; payload.carryPrev.values[key] = next.carryPrev.values[key]; });
+                    return payload;
+                };
+                if (typeof window.firebase.runTransaction === 'function') {
+                    await window.firebase.runTransaction(window.firebaseDb, async (tx) => {
+                        const payload = _compute(await tx.get(ref));
+                        if (payload) tx.set(ref, payload, { merge: true });
+                    });
+                } else {
+                    const payload = _compute(await window.firebase.getDoc(ref));
+                    if (payload) await window.firebase.setDoc(ref, payload, { merge: true });
+                }
+            } catch (e) { /* the login / year-switch refresh will catch up */ }
+        }
+        window.eshPushCarryForward = eshPushCarryForward;
+
+        async function eshAutoRefreshCarry() {
+            try {
+                const y = parseInt(state.selectedYear);
+                if (!y || y <= YEAR_RANGE.min) return;
+                const oldProjects = state.yearProjectCache && state.yearProjectCache.get(y - 1);
+                if (!oldProjects || !oldProjects.length) return;
+                const changed = eshRefreshCarriedPrevious(state.projects, oldProjects, y - 1);
+                if (!changed.length) return;
+                if (typeof render === 'function') render();
+                // Only the admin and the region's superintendent save it (they own these fields). Others see it after reload.
+                const me = (window.UserAccounts && state.currentUser) ? (UserAccounts.getUserInfo(state.currentUser.email) || {}) : {};
+                const norm = x => String(x || '').trim().toUpperCase();
+                const mine = changed.filter(p => me.role === 'admin' || (me.role === 'superintendent' && norm(p.region) === norm(me.region)));
+                if (mine.length && window.RowSaveManager && window.firebaseReady) {
+                    mine.forEach(p => window.RowSaveManager.markDirty(p.name, 'carry-previous'));
+                    await window.RowSaveManager.saveAllDirty();
+                }
+            } catch (e) { /* never block the app because of this */ }
+        }
+
+        // ── Year switch ─────────────────────────────────────────────────────────────────────────────
+        // Problem this fixes: state.selectedYear used to change BEFORE state.projects was replaced. Any auto-save
+        // that ran in that gap wrote the OLD year's data into the NEW year's path (e.g. 2027 data into 2026).
+        // Now: (1) the year we leave is saved first and the switch is cancelled if that save fails,
+        //      (2) every save is blocked (window._yearSwitching) until the new year's data is fully loaded.
+        // Every account may switch years, but only the admin may CREATE a new year (the carry-forward must run
+        // from the admin's up-to-date data). Other accounts can open a year only if it already exists in the database.
+        async function eshNonAdminYearAllowed(year) {
+            if (state.isAdmin) {
+                // Admin: read the year document BEFORE anything changes. If the read fails, stop here. Otherwise a failed read looks
+                // like "year not opened yet" and the carry-forward could run over a year that already has data.
+                if (window.firebaseReady && window.firebaseDb) {
+                    try { await window.firebase.getDoc(window.firebase.doc(window.firebaseDb, 'users', getDataSourceUserId(), 'years', String(year))); }
+                    catch (e) { return { ok: false, msg: 'Could not check ' + year + '. Please try again.' }; }
+                }
+                return { ok: true };
+            }
+            if (!(window.firebaseReady && window.firebaseDb)) return { ok: false, msg: 'You are offline. Switching years needs a connection.' };
+            try {
+                const ref = window.firebase.doc(window.firebaseDb, 'users', getDataSourceUserId(), 'years', String(year));
+                const snap = await window.firebase.getDoc(ref);
+                if (!snap.exists()) return { ok: false, msg: year + ' is not open yet. The admin must open ' + year + ' first.' };
+                // Opening a year writes the year document first, then the project documents. Wait until the admin's carry-forward is complete.
+                if (year > YEAR_RANGE.min && !(snap.data() || {})._carryComplete) return { ok: false, msg: year + ' is still being opened by the admin. Please try again in a minute.' };
+                return { ok: true };
+            } catch (e) {
+                return { ok: false, msg: 'Could not check ' + year + '. Please try again.' };
+            }
+        }
+
+        // Saves the freshly carried new year (year document + project documents).
+        // saveToFirebase() ignores a call while the previous save is still "cooling down" (_isSaving stays true for 2s after
+        // every save, and the year switch always saves the old year just before). That call used to be dropped silently,
+        // so the new year existed only on screen. Now: wait for the flag, check the result, retry. Returns true only when saved.
+        // saveToFirebase() returns true even when some project documents failed, so the result is checked here: every carried
+        // project must be readable in the new year. Only then the year is marked _carryComplete (it is never carried again).
+        async function eshSaveNewYear(newYear, fromYear, names) {
+            const sleep = ms => new Promise(r => setTimeout(r, ms));
+            for (let attempt = 0; attempt < 4; attempt++) {
+                for (let w = 0; w < 20 && window._isSaving; w++) await sleep(300);
+                try {
+                    if ((await saveToFirebase()) === true) {
+                        if (!newYear) return true;
+                        const have = new Set(((await ProjectsDB.loadYear(newYear)) || []).map(p => p.name));
+                        if ((names || []).every(n => have.has(n))) {
+                            await window.firebase.setDoc(window.firebase.doc(window.firebaseDb, 'users', getDataSourceUserId(), 'years', String(newYear)),
+                                { _carryComplete: true, _carryFrom: fromYear }, { merge: true });
+                            return true;
+                        }
+                    }
+                } catch (e) {}
+                await sleep(800);
+            }
+            return false;
+        }
+
+        async function eshSaveBeforeYearSwitch() {
+            if (!(window.firebaseReady && window.firebaseDb && state.currentUser)) return true;     // offline: nothing to save to the cloud
+            const role = ((window.UserAccounts && UserAccounts.getUserInfo(state.currentUser.email)) || {}).role;
+            if (['manager', 'guest', 'doc_controller', 'corp_nurse'].indexOf(role) !== -1) return true; // view-only roles: nothing to lose
+            const sleep = ms => new Promise(r => setTimeout(r, ms));
+            if (!state.isAdmin) {
+                // Regional accounts (superintendent / PCO / envi head): save only the rows THEY changed.
+                // Never write the whole year, so other regions' newer data cannot be overwritten.
+                const rsm = window.RowSaveManager;
+                if (!rsm || !rsm.hasDirty()) return true;
+                for (let attempt = 0; attempt < 4; attempt++) {
+                    try { await rsm.saveAllDirty(); } catch (e) {}
+                    if (!rsm.hasDirty()) return true;
+                    await sleep(1000);
+                }
+                return false;
+            }
+            for (let attempt = 0; attempt < 3; attempt++) {
+                for (let w = 0; w < 16 && (window._isSaving || window._appInitializing); w++) await sleep(500); // let a running save finish
+                try { if ((await saveToFirebase()) === true) return true; } catch (e) {}
+                await sleep(800);
+            }
+            return false;
+        }
+
         async function switchYear(newYear) {
+            if (window._yearSwitching) return;                       // a switch is already running
+            const gate = await eshNonAdminYearAllowed(newYear);
+            if (!gate.ok) { showToast(gate.msg, 'warning', 6000); return; }
+            const leavingYear = state.selectedYear;
+            const saved = await eshSaveBeforeYearSwitch();
+            if (!saved) {
+                showToast('Could not save ' + leavingYear + ' data. Year switch cancelled to protect your data. Please try again.', 'error', 6000);
+                return;
+            }
+            if (window.RowSaveManager && typeof window.RowSaveManager.clearDirty === 'function') window.RowSaveManager.clearDirty(); // everything is saved
+            window._yearSwitching = true;                            // blocks all saves until the new year is fully loaded
+            try {
+                await _switchYearInner(newYear);
+            } finally {
+                window._yearSwitching = false;
+            }
+        }
+
+        async function _switchYearInner(newYear) {
 
             // Detach realtime listener for old year before switching
             if (window.RowSaveManager && state.selectedYear) {
@@ -961,12 +1309,6 @@
                 state.projects.forEach(p => cacheMap.set(p.name, p));
                 state.yearProjectCache.set(oldYear, Array.from(cacheMap.values()));
             }
-            try {
-                if (window.firebaseReady && window.firebaseDb && state.currentUser) {
-                    await saveToFirebase();
-                }
-            } catch(e) {  }
-
             state.selectedYear = newYear;
             localStorage.setItem('esh_selected_year', newYear);
 
@@ -979,6 +1321,7 @@
             showToast(`Loading ${newYear} data...`, 'info', 1500);
 
             let yearLoaded = false;
+            let _loadFailed = false; // the database could not be read: the switch is cancelled (nothing is saved or carried)
             let carryForwardApplied = false; // tracks if carry-forward ran (new year, no Firebase data yet)
 
             if (!state.yearProjectCache) state.yearProjectCache = new Map();
@@ -992,12 +1335,32 @@
                     if (yearSnap.exists()) {
                         const data = yearSnap.data();
 
+                        window._eshLoadYearFailed = false;
                         const perProjectDocs = await ProjectsDB.loadYear(newYear);
+                        // A failed read looks like an empty year. Stop here so default data is never saved over a real year.
+                        if (window._eshLoadYearFailed) throw new Error('loadYear failed for ' + newYear);
                         const newYearProjects = (perProjectDocs && perProjectDocs.length > 0)
                             ? perProjectDocs
                             : (data.projects || []);
 
                         state.yearProjectCache.set(newYear, newYearProjects.map(p => JSON.parse(JSON.stringify(p))));
+
+                        // Self-heal: the year document is saved before the project documents. If opening the year stopped half-way, the
+                        // year has no _carryComplete mark. The admin then carries the MISSING projects only (existing documents are never touched).
+                        if (state.isAdmin && newYear > YEAR_RANGE.min && !data._carryComplete) {
+                            const _prevDocs = (await ProjectsDB.loadYear(newYear - 1)) || [];
+                            const _have = new Set((state.yearProjectCache.get(newYear) || []).map(p => p.name));
+                            const _missing = _prevDocs.filter(p => {
+                                if (_have.has(p.name)) return false;
+                                const fy = p.dateFinished ? parseInt(p.dateFinished.split('-')[0]) : null;
+                                const isFin = (p.status || '').toLowerCase() === 'finished' && fy !== null && fy <= newYear - 1;
+                                return !(isFin || (fy !== null && fy < newYear - 1));
+                            }).map(p => eshCarryForwardProject(p, newYear - 1));
+                            if (_missing.length) {
+                                state.yearProjectCache.set(newYear, (state.yearProjectCache.get(newYear) || []).concat(_missing));
+                                carryForwardApplied = true;
+                            }
+                        }
 
                         state.incidentRateData = data.incidentRateData || { recordableCases: 0, lostDays: 0, totalHours: 0 };
                         state.oshData = data.oshData || {};
@@ -1012,52 +1375,25 @@
 
                         if (newYear > oldYear) {
 
-                            const CARRY_OVER_PREFIXES = [
-                                'permits_', 'emb_', 'cshp_', 'dole_', 'doe_', 'doe-permit_',
-                                'reg_', 'nov_', 'nov-env_'
-                            ];
-                            const FULL_RESET_PREFIXES = [
-                                'got_', 'kpm_', 'audit_'
-                            ];
-
-                            const oldYearProjects = state.yearProjectCache.get(oldYear) || [];
+                            // Carry from the year right before the new year (newYear - 1), not from the year on screen.
+                            // Example: the admin is on 2026 and opens 2028 while 2027 exists -> carry from 2027.
+                            const _carrySrc = (state.yearProjectCache.has(newYear - 1)) ? (newYear - 1) : oldYear;
+                            const oldYearProjects = state.yearProjectCache.get(_carrySrc) || [];
                             const carriedProjects = oldYearProjects
                                 .filter(p => {
                                     const finishedYear = p.dateFinished ? parseInt(p.dateFinished.split('-')[0]) : null;
                                     const isFinished = (p.status || '').toLowerCase() === 'finished'
-                                        && finishedYear !== null && finishedYear <= oldYear;
-                                    const hasExpiredDate = finishedYear !== null && finishedYear < oldYear;
+                                        && finishedYear !== null && finishedYear <= _carrySrc;
+                                    const hasExpiredDate = finishedYear !== null && finishedYear < _carrySrc;
                                     return !(isFinished || hasExpiredDate);
                                 })
-                                .map(p => {
-                                    const carried = JSON.parse(JSON.stringify(p));
-                                    if (carried.vals) {
-                                        Object.keys(carried.vals).forEach(key => {
-                                            if (CARRY_OVER_PREFIXES.some(pfx => key.startsWith(pfx))) {
-                                                return; // skip — carry-over as-is
-                                            }
-
-                                            if (FULL_RESET_PREFIXES.some(pfx => key.startsWith(pfx))) {
-                                                delete carried.vals[key];
-                                                return;
-                                            }
-
-                                            const arr = carried.vals[key];
-                                            if (Array.isArray(arr) && arr.length >= 13) {
-                                                let ytd = 0, hasAny = false;
-                                                for (let i = 1; i <= 12; i++) {
-                                                    const v = parseFloat(arr[i]);
-                                                    if (!isNaN(v) && v !== 0) { ytd += v; hasAny = true; }
-                                                }
-                                                const newArr = new Array(14).fill(null);
-                                                newArr[0] = hasAny ? ytd : (arr[0] || null); // PREVIOUS = old YTD
-                                                carried.vals[key] = newArr;
-                                            }
-                                        });
-                                    }
-                                    carried.oshData = {}; // fresh osh for new year
-                                    return carried;
-                                });
+                                .map(p => eshCarryForwardProject(p, _carrySrc));
+                            // Project documents that already exist in the new year win over the carried copy (never overwrite typed data).
+                            const _existingNew = (await ProjectsDB.loadYear(newYear)) || [];
+                            _existingNew.forEach(ex => {
+                                const i = carriedProjects.findIndex(c => c.name === ex.name);
+                                if (i >= 0) carriedProjects[i] = JSON.parse(JSON.stringify(ex)); else carriedProjects.push(JSON.parse(JSON.stringify(ex)));
+                            });
                             state.yearProjectCache.set(newYear, carriedProjects);
                             carryForwardApplied = true; // carry-forward ran — need to auto-save to Firebase
                         } else {
@@ -1066,7 +1402,18 @@
                         yearLoaded = true;
                     }
                 } catch(e) {
+                    _loadFailed = true;
                 }
+            }
+
+            if (_loadFailed) {
+                // Go back to the year that was open. state.projects was not replaced yet, so nothing was lost or saved.
+                state.selectedYear = oldYear;
+                localStorage.setItem('esh_selected_year', oldYear);
+                try { if (window.RowSaveManager && oldYear) window.RowSaveManager.attachRealtimeSync(oldYear); } catch(e) {}
+                try { updateYearDisplay(); renderYearOptions(); } catch(e) {}
+                showToast('Could not load ' + newYear + ' data. Check your connection and try again. Staying on ' + oldYear + '.', 'error', 7000);
+                return;
             }
 
             if (!yearLoaded) {
@@ -1088,14 +1435,6 @@
                     state.incidentRateData = { recordableCases: 0, lostDays: 0, totalHours: 0 };
                     state.oshData = {};
                     if (newYear > oldYear) {
-                        const CARRY_OVER_PREFIXES_OFFLINE = [
-                            'permits_', 'emb_', 'cshp_', 'dole_', 'doe_', 'doe-permit_',
-                            'reg_', 'nov_', 'nov-env_'
-                        ];
-                        const FULL_RESET_PREFIXES_OFFLINE = [
-                            'got_', 'kpm_', 'audit_'
-                        ];
-
                         const oldYearProjects = state.yearProjectCache.get(oldYear) || [];
                         const carriedOffline = oldYearProjects
                             .filter(p => {
@@ -1105,33 +1444,7 @@
                                 const hasExpiredDate = finishedYear !== null && finishedYear < oldYear;
                                 return !(isFinished || hasExpiredDate);
                             })
-                            .map(p => {
-                                const carried = JSON.parse(JSON.stringify(p));
-                                if (carried.vals) {
-                                    Object.keys(carried.vals).forEach(key => {
-                                        if (CARRY_OVER_PREFIXES_OFFLINE.some(pfx => key.startsWith(pfx))) {
-                                            return;
-                                        }
-                                        if (FULL_RESET_PREFIXES_OFFLINE.some(pfx => key.startsWith(pfx))) {
-                                            delete carried.vals[key];
-                                            return;
-                                        }
-                                        const arr = carried.vals[key];
-                                        if (Array.isArray(arr) && arr.length >= 13) {
-                                            let ytd = 0, hasAny = false;
-                                            for (let i = 1; i <= 12; i++) {
-                                                const v = parseFloat(arr[i]);
-                                                if (!isNaN(v) && v !== 0) { ytd += v; hasAny = true; }
-                                            }
-                                            const newArr = new Array(14).fill(null);
-                                            newArr[0] = hasAny ? ytd : (arr[0] || null);
-                                            carried.vals[key] = newArr;
-                                        }
-                                    });
-                                }
-                                carried.oshData = {};
-                                return carried;
-                            });
+                            .map(p => eshCarryForwardProject(p, oldYear));
                         state.yearProjectCache.set(newYear, carriedOffline);
                         carryForwardApplied = true; // carry-forward ran offline — save when Firebase available
                     } else {
@@ -1175,13 +1488,12 @@
                 localStorage.removeItem(`esh_projects_cache_ts_${dataUserId}`);
             } catch(e) {}
 
+            window._yearSwitching = false; // state.projects now matches state.selectedYear — saving is safe again
+            if (!carryForwardApplied) setTimeout(() => eshAutoRefreshCarry(), 1500);
             if (carryForwardApplied && state.isAdmin && window.firebaseReady && window.firebaseDb) {
-                try {
-                    showToast(`Initializing ${newYear} data — saving to Firebase...`, 'info', 2500);
-                    await saveToFirebase();
-                } catch(e) {
-                    showToast(`Could not auto-save ${newYear} data. Please press Save manually.`, 'warning', 5000);
-                }
+                showToast(`Initializing ${newYear} data — saving to Firebase...`, 'info', 2500);
+                const _opened = await eshSaveNewYear(newYear, (state.yearProjectCache.has(newYear - 1) ? newYear - 1 : oldYear), (state.yearProjectCache.get(newYear) || []).map(p => p.name));
+                if (!_opened) showToast(`Could not save ${newYear} data to Firebase. Do NOT enter data yet. Switch to another year and back, or press Save.`, 'error', 9000);
             }
 
             updateYearDisplay();
@@ -1670,7 +1982,8 @@
 
             const badge = document.getElementById('notification-badge');
             if (totalIssues > 0) {
-                badge.textContent = totalIssues > 99 ? '99+' : totalIssues;
+                const _projCount = Object.keys(projectOverdues).length;
+                badge.textContent = _projCount > 99 ? '99+' : _projCount;
                 badge.classList.remove('hidden');
             } else {
                 badge.classList.add('hidden');
@@ -1687,7 +2000,7 @@
                 `;
             } else {
                 let html = `<div class="notif-summary"><b>${Object.keys(projectOverdues).length}</b> projects · <b>${totalIssues}</b> issues</div>`;
-                const sortedProjectNames = Object.keys(projectOverdues).sort((a, b) => a.localeCompare(b));
+                const sortedProjectNames = Object.keys(projectOverdues).sort((a, b) => (projectOverdues[b].length - projectOverdues[a].length) || a.localeCompare(b));
 
                 sortedProjectNames.forEach(projectName => {
                     const tabs = projectOverdues[projectName];
@@ -1809,34 +2122,25 @@
         function updateYearDisplay() {
             const yearSelectorContainer = document.querySelector('.year-selector-container');
             if (yearSelectorContainer) {
-                if (!state.isAdmin) {
-                    yearSelectorContainer.style.pointerEvents = 'none';
-                    yearSelectorContainer.title = '';
-                    const _btn = document.getElementById('year-selector-btn');
-                    if (_btn) {
-                        _btn.style.cursor = 'default';
-                        _btn.style.background = 'transparent';
-                        _btn.style.border = '1px solid rgba(255,255,255,0.3)';
-                        _btn.style.boxShadow = 'none';
-                    }
-                } else {
-                    yearSelectorContainer.style.pointerEvents = '';
-                    yearSelectorContainer.title = 'Select Year';
-                    const _btn = document.getElementById('year-selector-btn');
-                    if (_btn) {
-                        _btn.style.cursor = '';
-                        _btn.style.background = '';
-                        _btn.style.border = '';
-                        _btn.style.boxShadow = '';
-                    }
+                yearSelectorContainer.style.pointerEvents = '';
+                yearSelectorContainer.title = 'Select Year';
+                const _btn = document.getElementById('year-selector-btn');
+                if (_btn) {
+                    _btn.style.cursor = '';
+                    _btn.style.background = '';
+                    _btn.style.border = '';
+                    _btn.style.boxShadow = '';
                 }
             }
 
             const yearBtn = document.getElementById('year-selector-btn');
             if (yearBtn) {
-                yearBtn.title = state.isAdmin ? 'Select Year' : '';
+                yearBtn.title = 'Select Year';
                 const label = document.getElementById('year-selector-label');
-                if (label) label.textContent = state.selectedYear;
+                const isPastYear = state.selectedYear < new Date().getFullYear();
+                if (label) label.textContent = state.selectedYear + (isPastYear ? ' (past year)' : '');
+                yearBtn.style.background = isPastYear ? '#e65100' : '';   // orange chip = you are not in the current year
+                yearBtn.title = isPastYear ? 'You are viewing a past year. Click to switch.' : 'Select Year';
             }
             
             const settingsCurrentYear = document.getElementById('settings-current-year');

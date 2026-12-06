@@ -11,61 +11,117 @@
     let envData = [];
     let waterData = [];
     let fuelData = [];
+
+    // ── Year handling ──────────────────────────────────────────────────────────
+    // Env rows are stored in ESH_YJS/{region}_{module}, which has NO year in the path. So every row carries its own
+    // `year`. Rows saved before this field existed have no year: they are 2026 (the first year of the dashboard).
+    // Only rows of the selected year are kept in envData / wasteData / waterData / fuelData.
+    const ENV_LEGACY_YEAR = 2026;
+    function envCurYear() {
+        const y = parseInt((typeof state !== 'undefined' && state.selectedYear) ? state.selectedYear : new Date().getFullYear());
+        return y > 0 ? y : new Date().getFullYear();
+    }
+    function envRowYear(r) {
+        const y = parseInt(r && r.year);
+        return y > 0 ? y : ENV_LEGACY_YEAR;
+    }
+    function envOfYear(rows, y) { return (rows || []).filter(r => envRowYear(r) === y); }
+    let envMode = 'electricity';   // active sub-tab; must exist before envRender() runs
     // Default all regions to collapsed — same behavior as all other tabs
     const _initCollapsed = () => Object.fromEntries((window.REGION_COLORS ? Object.keys(window.REGION_COLORS) : ['NCR','NORTH LUZON','SOUTH LUZON','VISAYAS & MINDANAO','PLANT OPERATIONS','CORPORATE']).map(r=>[r,true]));
     let envCollapsed = _initCollapsed();
     let waterCollapsed = _initCollapsed();
     let fuelCollapsed = _initCollapsed();
 
-    // Load env rows from Yjs/Firestore back into in-memory arrays on tab open
+    // Load env rows back into the in-memory arrays (on tab open). Two sources are read and merged, for the SELECTED year only:
+    //   1) Yjs        ESH_YJS/{region}_{module}                     no year in the path, so each row carries its own `year` (no year = 2026)
+    //   2) Firestore  users/{ADMIN}/years/{year}/env_*_rows/{row}   one document per row, the year is in the path
+    // Electricity and waste are saved to both. Water and fuel are saved to Firestore only (never to Yjs).
+    // Same row in both: the Firestore copy is kept, because it holds the exact id (the Yjs row id is cut to 18 digits).
+    // A row that has a Yjs tombstone (deleted) is not shown, whichever source it comes from.
     let _envYjsInflight = null;
+    let _envLastLoad = null;   // { yr, t } of the last finished load: a second load right after it is skipped
+    const ENV_FS_COLS = { env: 'env_monitoring_rows', waste: 'env_waste_rows', water: 'env_water_rows', fuel: 'env_fuel_rows' };
+
+    // Same rule as ESHDataSync toEnvRowId: it is the row id used in Yjs and in the tombstones.
+    function envRid(id) { return 'env_' + String(id).replace(/[^0-9]/g, '').substring(0, 18); }
+
+    // Number fields of one row (the same rules for both sources).
+    function envNormRow(kind, row) {
+        const n = k => { row[k] = parseFloat(row[k]) || 0; };
+        if (kind === 'env')   { n('kwh'); n('amount'); row.ghg = row.kwh * GHG_FACTOR; }   // always recompute from kWh
+        if (kind === 'waste') ['bioGen','bioDisp','bioDiverted','nonbioGen','nonbioDisp','nonbioDiverted','recGen','recDisp','recDiverted','hazGen','hazDisp','septage'].forEach(n);
+        if (kind === 'water') ['domM3','domAmt','potLit','potAmt','indM3','indAmt'].forEach(n);
+        if (kind === 'fuel')  ['dieselLit','gasLit','ghg'].forEach(n);
+        return row;
+    }
+
+    // Firestore rows of one year. A row saved before `year` existed gets the year of its path.
+    async function envFetchFirestoreRows(year) {
+        const out = { env: [], waste: [], water: [], fuel: [] };
+        if (!window.firebaseDb || !window.firebase) return out;
+        const ADMIN_UID = 'fUnXsvKnRYMpuySRbeVYJk7TO452';
+        await Promise.all(Object.keys(ENV_FS_COLS).map(async kind => {
+            try {
+                const snap = await window.firebase.getDocs(window.firebase.collection(window.firebaseDb, 'users', ADMIN_UID, 'years', String(year), ENV_FS_COLS[kind]));
+                snap.forEach(d => { const data = d.data(); out[kind].push(envNormRow(kind, { ...data, year: parseInt(data.year) || year })); });
+            } catch (e) { /* this source is not available: rows of the other source are still shown */ }
+        }));
+        return out;
+    }
+
     async function loadEnvFromYjs() {
-        if (!window.ESHDataSync || !window.firebaseDb || !window.firebase) return;
+        if (!window.firebaseDb || !window.firebase) return;
         if (_envYjsInflight) return _envYjsInflight;          // tab open + chart init both call this: share one load
-        _envYjsInflight = _loadEnvFromYjsImpl().finally(() => { _envYjsInflight = null; });
+        if (_envLastLoad && _envLastLoad.yr === envCurYear() && Date.now() - _envLastLoad.t < 3000) return;
+        _envYjsInflight = _loadEnvImpl().finally(() => { _envYjsInflight = null; });
         return _envYjsInflight;
     }
-    async function _loadEnvFromYjsImpl() {
+    async function _loadEnvImpl() {
         const db = window.firebaseDb;
+        const yr = envCurYear();
         const REGIONS = ['NCR','SOUTH LUZON','NORTH LUZON','VISAYAS & MINDANAO','PLANT OPERATIONS'];
         const MODULES = ['env_monitoring', 'env_waste', 'env_water', 'env_fuel'];
+        const KIND = { env_monitoring: 'env', env_waste: 'waste', env_water: 'water', env_fuel: 'fuel' };
 
-        const newEnvData   = [];
-        const newWasteData = [];
-        const newWaterData = [];
-        const newFuelData  = [];
+        const fsPromise = envFetchFirestoreRows(yr);          // runs at the same time as the Yjs reads below
+        const yj    = { env: [], waste: [], water: [], fuel: [] };
+        const tombs = { env: new Set(), waste: new Set(), water: new Set(), fuel: new Set() };
 
-        // Fetch every region x module (updates + tombstones) at the same time instead of one by one.
-        const jobs = [];
-        for (const region of REGIONS) for (const module of MODULES) jobs.push({ region, module });
-        const fetched = await Promise.all(jobs.map(async ({ region, module }) => {
-            const path = `ESH_YJS/${region.replace(/[^a-zA-Z0-9]/g,'_')}_${module}`;
-            try {
-                const [snap, tombSnap] = await Promise.all([
-                    window.firebase.getDocs(window.firebase.collection(db, path, 'updates')),
-                    window.firebase.getDocs(window.firebase.collection(db, path, 'tombstones')).catch(() => null)
-                ]);
-                return { region, module, snap, tombSnap };
-            } catch(e) { return null; }
-        }));
+        if (window.ESHDataSync && typeof Y !== 'undefined') {
+            // Fetch every region x module (updates + tombstones) at the same time instead of one by one.
+            const jobs = [];
+            for (const region of REGIONS) for (const module of MODULES) jobs.push({ region, module });
+            const fetched = await Promise.all(jobs.map(async ({ region, module }) => {
+                const path = `ESH_YJS/${region.replace(/[^a-zA-Z0-9]/g,'_')}_${module}`;
+                try {
+                    const [snap, tombSnap] = await Promise.all([
+                        window.firebase.getDocs(window.firebase.collection(db, path, 'updates')),
+                        window.firebase.getDocs(window.firebase.collection(db, path, 'tombstones')).catch(() => null)
+                    ]);
+                    return { region, module, snap, tombSnap };
+                } catch(e) { return null; }
+            }));
 
-        for (const f of fetched) {
-            if (!f) continue;
-            const { region, module, snap, tombSnap } = f;
-            try {
-                if (snap.empty) continue;
+            for (const f of fetched) {
+                if (!f) continue;
+                const { region, module, snap, tombSnap } = f;
+                const kind = KIND[module];
+                try {
+                    if (snap.empty) continue;
 
-                // Reconstruct Yjs doc from stored updates
-                const ydoc   = new Y.Doc();
-                const ytable = ydoc.getMap('manpower');
-                snap.forEach(docSnap => {
-                    const raw = docSnap.data().u;
-                    if (raw) Y.applyUpdate(ydoc, new Uint8Array(raw));
-                });
+                    // Reconstruct Yjs doc from stored updates
+                    const ydoc   = new Y.Doc();
+                    const ytable = ydoc.getMap('manpower');
+                    snap.forEach(docSnap => {
+                        const raw = docSnap.data().u;
+                        if (raw) Y.applyUpdate(ydoc, new Uint8Array(raw));
+                    });
 
-                // Tombstones (deleted rows)
-                const tombstones = new Set();
-                if (tombSnap) tombSnap.forEach(t => tombstones.add(t.id));
+                    // Tombstones (deleted rows)
+                    const tombstones = new Set();
+                    if (tombSnap) tombSnap.forEach(t => tombstones.add(t.id));
+                    tombstones.forEach(id => tombs[kind].add(id));
 
                     // Extract each row from ytable
                     ytable.forEach((rowMap, rowId) => {
@@ -75,55 +131,36 @@
                         rowMap.forEach((val, key) => {
                             if (key !== '__meta') row[key] = val;
                         });
+                        if (envRowYear(row) !== yr) return;   // another year's row (no year = 2026)
                         if (!row.region) row.region = region;
                         // Restore numeric id from rowId (env_TIMESTAMP)
-                        const numId = parseFloat(rowId.replace('env_','')) || (Date.now() + Math.random());
-                        row.id = numId;
-                        // Parse numeric fields
-                        if (module === 'env_monitoring') {
-                            row.kwh    = parseFloat(row.kwh)    || 0;
-                            row.amount = parseFloat(row.amount) || 0;
-                            row.ghg    = row.kwh * GHG_FACTOR;   // always recompute from kWh
-                            newEnvData.push(row);
-                        } else if (module === 'env_waste') {
-                            row.bioGen    = parseFloat(row.bioGen)    || 0;
-                            row.bioDisp   = parseFloat(row.bioDisp)   || 0;
-                            row.bioDiverted = parseFloat(row.bioDiverted) || 0;
-                            row.nonbioGen = parseFloat(row.nonbioGen) || 0;
-                            row.nonbioDisp= parseFloat(row.nonbioDisp)|| 0;
-                            row.nonbioDiverted = parseFloat(row.nonbioDiverted) || 0;
-                            row.recGen    = parseFloat(row.recGen)    || 0;
-                            row.recDisp   = parseFloat(row.recDisp)   || 0;
-                            row.recDiverted = parseFloat(row.recDiverted) || 0;
-                            row.hazGen    = parseFloat(row.hazGen)    || 0;
-                            row.hazDisp   = parseFloat(row.hazDisp)   || 0;
-                            row.septage   = parseFloat(row.septage)   || 0;
-                            newWasteData.push(row);
-                        } else if (module === 'env_water') {
-                            row.domM3  = parseFloat(row.domM3)  || 0;
-                            row.domAmt = parseFloat(row.domAmt) || 0;
-                            row.potLit = parseFloat(row.potLit) || 0;
-                            row.potAmt = parseFloat(row.potAmt) || 0;
-                            row.indM3  = parseFloat(row.indM3)  || 0;
-                            row.indAmt = parseFloat(row.indAmt) || 0;
-                            newWaterData.push(row);
-                        } else if (module === 'env_fuel') {
-                            row.dieselLit = parseFloat(row.dieselLit) || 0;
-                            row.gasLit    = parseFloat(row.gasLit)    || 0;
-                            row.ghg       = parseFloat(row.ghg)       || 0;
-                            newFuelData.push(row);
-                        }
+                        row.id = parseFloat(rowId.replace('env_','')) || (Date.now() + Math.random());
+                        Object.defineProperty(row, '_rid', { value: rowId });   // not enumerable: never copied or saved with the row
+                        yj[kind].push(envNormRow(kind, row));
                     });
-            } catch(e) {
+                } catch(e) {
+                }
             }
         }
 
-        envData   = newEnvData;
-        wasteData = newWasteData;
-        waterData = newWaterData;
-        fuelData  = newFuelData;
+        const fs = await fsPromise;
+        if (yr !== envCurYear()) return;   // the user switched year while this was loading: drop it
+
+        // Merge by row id (the same id rule as the tombstones). Firestore copy wins: it has the exact id.
+        const merge = kind => {
+            const m = new Map();
+            yj[kind].forEach(r => m.set(r._rid, r));
+            fs[kind].forEach(r => { const rid = envRid(r.id); if (!tombs[kind].has(rid)) m.set(rid, r); });
+            return Array.from(m.values());
+        };
+        envData   = merge('env');
+        wasteData = merge('waste');
+        waterData = merge('water');
+        fuelData  = merge('fuel');
+        _envLastLoad = { yr, t: Date.now() };
+
         // Only repaint when the loaded data really changed (avoids a flicker on every tab open)
-        const _sig = JSON.stringify([newEnvData, newWasteData, newWaterData, newFuelData]);
+        const _sig = yr + JSON.stringify([envData, wasteData, waterData, fuelData]);
         const _changed = _sig !== window._envYjsSig;
         window._envYjsSig = _sig;
         if (!_changed) return;
@@ -134,84 +171,8 @@
     }
     window.loadEnvFromYjs = loadEnvFromYjs;
 
-    // ─── Firebase sub-collection fallback — each row is its own document ────────
-    // Path: users/{ADMIN_UID}/years/{year}/env_monitoring_rows/{rowId}
-    //       users/{ADMIN_UID}/years/{year}/env_waste_rows/{rowId}
-    // Atomic per-row saves — no more full-array replace on every save.
-    async function loadEnvFromFirebaseDirect() {
-        if (!window.firebaseDb || !window.firebase) return;
-        const db        = window.firebaseDb;
-        const ADMIN_UID = 'fUnXsvKnRYMpuySRbeVYJk7TO452';
-        const year      = (typeof state !== 'undefined' && state.selectedYear) ? state.selectedYear : new Date().getFullYear();
-        try {
-            // Load electricity/monitoring rows
-            const envColRef   = window.firebase.collection(db, 'users', ADMIN_UID, 'years', String(year), 'env_monitoring_rows');
-            const wasteColRef = window.firebase.collection(db, 'users', ADMIN_UID, 'years', String(year), 'env_waste_rows');
-            const waterColRef = window.firebase.collection(db, 'users', ADMIN_UID, 'years', String(year), 'env_water_rows');
-            const fuelColRef  = window.firebase.collection(db, 'users', ADMIN_UID, 'years', String(year), 'env_fuel_rows');
-
-            const [envSnap, wasteSnap, waterSnap, fuelSnap] = await Promise.all([
-                window.firebase.getDocs(envColRef),
-                window.firebase.getDocs(wasteColRef),
-                window.firebase.getDocs(waterColRef),
-                window.firebase.getDocs(fuelColRef)
-            ]);
-
-            const rawElec  = [];
-            const rawWaste = [];
-            const rawWater = [];
-            const rawFuel  = [];
-            envSnap.forEach(d   => rawElec.push(d.data()));
-            wasteSnap.forEach(d => rawWaste.push(d.data()));
-            waterSnap.forEach(d => rawWater.push(d.data()));
-            fuelSnap.forEach(d  => rawFuel.push(d.data()));
-
-            if (rawElec.length > 0 || rawWaste.length > 0 || rawWater.length > 0 || rawFuel.length > 0) {
-                envData = rawElec.map(row => ({
-                    ...row,
-                    kwh:    parseFloat(row.kwh)    || 0,
-                    amount: parseFloat(row.amount) || 0,
-                    ghg:    (parseFloat(row.kwh) || 0) * GHG_FACTOR,   // always recompute from kWh
-                }));
-                wasteData = rawWaste.map(row => ({
-                    ...row,
-                    bioGen:     parseFloat(row.bioGen)     || 0,
-                    bioDisp:    parseFloat(row.bioDisp)    || 0,
-                    bioDiverted: parseFloat(row.bioDiverted) || 0,
-                    nonbioGen:  parseFloat(row.nonbioGen)  || 0,
-                    nonbioDisp: parseFloat(row.nonbioDisp) || 0,
-                    nonbioDiverted: parseFloat(row.nonbioDiverted) || 0,
-                    recGen:     parseFloat(row.recGen)     || 0,
-                    recDisp:    parseFloat(row.recDisp)    || 0,
-                    recDiverted: parseFloat(row.recDiverted) || 0,
-                    hazGen:     parseFloat(row.hazGen)     || 0,
-                    hazDisp:    parseFloat(row.hazDisp)    || 0,
-                    septage:    parseFloat(row.septage)    || 0,
-                }));
-                waterData = rawWater.map(row => ({
-                    ...row,
-                    domM3:  parseFloat(row.domM3)  || 0,
-                    domAmt: parseFloat(row.domAmt) || 0,
-                    potLit: parseFloat(row.potLit) || 0,
-                    potAmt: parseFloat(row.potAmt) || 0,
-                    indM3:  parseFloat(row.indM3)  || 0,
-                    indAmt: parseFloat(row.indAmt) || 0,
-                }));
-                fuelData = rawFuel.map(row => ({
-                    ...row,
-                    dieselLit: parseFloat(row.dieselLit) || 0,
-                    gasLit:    parseFloat(row.gasLit)    || 0,
-                    ghg:       parseFloat(row.ghg)       || 0,
-                }));
-                if (typeof envRenderRegions   === 'function') envRenderRegions();
-                if (typeof wasteRenderRegions === 'function') wasteRenderRegions();
-                if (typeof waterRenderRegions === 'function') waterRenderRegions();
-                if (typeof fuelRenderRegions  === 'function') fuelRenderRegions();
-            } else {
-            }
-        } catch(e) {
-        }
-    }
+    // Kept for the existing callers. It now does the same merged load (Yjs + Firestore).
+    async function loadEnvFromFirebaseDirect() { return loadEnvFromYjs(); }
     window.loadEnvFromFirebaseDirect = loadEnvFromFirebaseDirect;
 
     // ─── Save a SINGLE env row to its own Firestore document (atomic, no overwrite) ─
@@ -374,7 +335,6 @@
     };
     window.envTabLabels();
     document.addEventListener('DOMContentLoaded', function() { window.envTabLabels(); });
-    window.envSwitchMode = window.envSwitchMode; // expose
 
     // ══════════════════════════════════════════════════════════════════════
     // FUEL CONSUMPTION MODULE
@@ -399,7 +359,7 @@
         const dieselLit= parseFloat(document.getElementById('fl-diesel-'+suffix)?.value) || 0;
         const gasLit   = parseFloat(document.getElementById('fl-gas-'+suffix)?.value)    || 0;
         const ghg      = parseFloat(((dieselLit * FUEL_DIESEL_FACTOR) + (gasLit * FUEL_GAS_FACTOR)).toFixed(4));
-        const newRow   = { id: Date.now()+Math.random(), region: regionRaw, project: projName||'', month, dieselLit, gasLit, ghg };
+        const newRow   = { id: Date.now()+Math.random(), year: envCurYear(), region: regionRaw, project: projName||'', month, dieselLit, gasLit, ghg };
         fuelData.push(newRow);
         if (typeof saveEnvRowToFirebase === 'function') saveEnvRowToFirebase('env_fuel_rows', newRow);
         ['fl-diesel-','fl-gas-'].forEach(p => { const el = document.getElementById(p+suffix); if (el) el.value = ''; });
@@ -629,6 +589,7 @@
 
     // ══ end FUEL MODULE ═══════════════════════════════════════════════════
     let appliancesData = {};
+    let appliancesDataYear = null;   // the year the rows in appliancesData belong to
     let appliancesCollapsed = _initCollapsed();
     let appliancesNavIdx = {};   // tracks current project index per region
 
@@ -747,8 +708,18 @@
         return (region + ':' + projName + ':' + m + ':' + b).replace(/[^a-z0-9:]/gi,'_');
     }
 
-    function appliancesDocId(region, projName, month, building) {
-        return appliancesKey(region, projName, month, building).replace(/:/g,'__');
+    // 2026 keeps the original doc id (those documents were saved before years were added). Other years add __y{year}.
+    function appliancesDocId(region, projName, month, building, year) {
+        const base = appliancesKey(region, projName, month, building).replace(/:/g,'__');
+        const y = parseInt(year) || envCurYear();
+        return y === ENV_LEGACY_YEAR ? base : base + '__y' + y;
+    }
+
+    // appliancesData holds one year only. If the year changed, start empty (the load below fills it).
+    function applSyncYear() {
+        const y = envCurYear();
+        if (appliancesDataYear !== y) { appliancesData = {}; applAcRows = {}; appliancesDataYear = y; }
+        return y;
     }
 
     function appliancesToggleRegion(regionRaw) {
@@ -842,6 +813,7 @@
     };
 
     function appliancesRenderRegions() {
+        applSyncYear();
         const container = document.getElementById('env-appliances-regions-container');
         if (!container) return;
 
@@ -946,16 +918,19 @@
         const db2 = window.firebaseDb;
         if (!db2 || !window.firebaseAuth?.currentUser) return;
         const ADMIN_UID = 'fUnXsvKnRYMpuySRbeVYJk7TO452';
+        if (window._yearSwitching) return;                                       // year switch running: data is not final
+        const yr = appliancesDataYear;
+        if (!yr || yr !== envCurYear()) return;                                  // rows of another year: never write them under this year
         Object.entries(appliancesData).forEach(([key, data]) => {
             if (!data || Object.keys(data).length === 0) return;
             // key format: region:project:month:building (normalized)
             const parts = key.split(':');
             if (parts.length < 4) return;
             const [regionRaw, projName, month, building] = parts;
-            const docId  = appliancesDocId(regionRaw, projName, month, building);
+            const docId  = appliancesDocId(regionRaw, projName, month, building, yr);
             const docRef = window.firebase.doc(db2, 'users', ADMIN_UID, 'appliancesData', docId);
             window.firebase.setDoc(docRef, {
-                key, region: regionRaw, project: projName,
+                key, region: regionRaw, project: projName, year: yr,
                 month: month || 'January',
                 building: building || 'Main Building',
                 data: data,
@@ -968,14 +943,16 @@
         const db2 = window.firebaseDb;
         if (!db2 || !window.firebaseAuth?.currentUser) return;
         const ADMIN_UID = 'fUnXsvKnRYMpuySRbeVYJk7TO452';
+        const yr = applSyncYear();
 
         allProjects.forEach(proj => {
             APPL_MONTHS.forEach(month => {
                 const key    = appliancesKey(proj.region, proj.name, month, 'Main Building');
-                const docId  = appliancesDocId(proj.region, proj.name, month, 'Main Building');
+                const docId  = appliancesDocId(proj.region, proj.name, month, 'Main Building', yr);
                 const docRef = window.firebase.doc(db2, 'users', ADMIN_UID, 'appliancesData', docId);
                 window.firebase.getDoc(docRef).then(snap => {
                     if (!snap.exists()) return;
+                    if (yr !== envCurYear() || yr !== appliancesDataYear) return;   // year changed while loading: drop it
                     const saved = snap.data().data || {};
                     appliancesData[key] = saved;
                     const _acNeed = acRowsNeeded(key);
@@ -1021,7 +998,7 @@
         const amount = parseFloat(document.getElementById('env-amt-'+suffix)?.value) || 0;
         const { ghg } = calc(kwh);
 
-        envData.push({ id: Date.now() + Math.random(), region: regionRaw, project: projName || '', month, location: loc, kwh, amount, ghg });
+        envData.push({ id: Date.now() + Math.random(), year: envCurYear(), region: regionRaw, project: projName || '', month, location: loc, kwh, amount, ghg });
 
         const _newRow = envData[envData.length - 1];
         if (window.ESHDataSync) {
@@ -1117,6 +1094,7 @@
                     const pAmt   = projRows.reduce((s,r)=>s+r.amount,0);
                     const pGhg   = projRows.reduce((s,r)=>s+r.ghg,0);
                     const cols   = canEditRegionEnv ? 6 : 5;
+                    const showLoc = canEditRegionEnv || projRows.some(r => r.location && r.location !== '\u2014'); // hide empty Office/Building column
 
                     projTablesHtml += `
                     
@@ -1160,30 +1138,30 @@
                         
                         <div style="overflow-x:auto;">
                             <table style="width:100%;border-collapse:collapse;font-size:0.7rem;table-layout:fixed;">
-                                ${envColgroup(canEditRegionEnv)}
+                                ${envColgroup(canEditRegionEnv, showLoc)}
                                 <thead>
                                     <tr>
                                         <th rowspan="2" style="padding:7px 11px;text-align:left;background:#b7ddb5;color:#0b3d12;font-weight:800;border:1px solid #c8e6c9;vertical-align:middle;white-space:nowrap;font-size:0.65rem;">Month</th>
-                                        <th rowspan="2" style="padding:7px 11px;text-align:left;background:#b7ddb5;color:#0b3d12;font-weight:800;border:1px solid #c8e6c9;vertical-align:middle;font-size:0.65rem;">Office/Building<br>Floor Area</th>
+                                        ${showLoc ? `<th rowspan="2" style="padding:7px 11px;text-align:left;background:#b7ddb5;color:#0b3d12;font-weight:800;border:1px solid #c8e6c9;vertical-align:middle;font-size:0.65rem;">Office/Building<br>Floor Area</th>` : ''}
                                         <th colspan="3" style="padding:6px 11px;text-align:center;background:#9ecf9b;color:#0b3d12;font-weight:800;border:1px solid #c8e6c9;font-size:0.65rem;">Electricity Consumption</th>
                                         ${canEditRegionEnv ? `<th rowspan="2" style="padding:7px 7px;text-align:center;background:#b7ddb5;color:#0b3d12;font-weight:800;border:1px solid #c8e6c9;font-size:0.65rem;"></th>` : ''}
                                     </tr>
                                     <tr>
-                                        <th style="padding:6px 11px;text-align:left;background:#c5e8c3;color:#0b3d12;font-weight:800;border:1px solid #c8e6c9;font-size:0.65rem;">kWh</th>
+                                        <th style="padding:6px 11px;text-align:center;background:#c5e8c3;color:#0b3d12;font-weight:800;border:1px solid #c8e6c9;font-size:0.65rem;">kWh</th>
                                         <th style="padding:6px 11px;text-align:center;background:#c5e8c3;color:#0b3d12;font-weight:800;border:1px solid #c8e6c9;font-size:0.65rem;">Amount, Php</th>
                                         <th style="padding:6px 11px;text-align:center;background:#c5e8c3;color:#0b3d12;font-weight:800;border:1px solid #c8e6c9;font-size:0.65rem;">Eq. GHG Emission<br>(tCO2)</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    ${envBuildRows(projRows, canEditRegionEnv)}
+                                    ${envBuildRows(projRows, canEditRegionEnv, showLoc)}
                                 </tbody>
                                 ${projRows.length ? `
                                 <tfoot>
                                     <tr style="background:#e8f5e9;">
-                                        <td colspan="2" style="padding:7px 11px;font-weight:800;color:#0b3d12;border:1px solid #c8e6c9;font-size:0.67rem;">
+                                        <td colspan="${showLoc ? 2 : 1}" style="padding:7px 11px;font-weight:800;color:#0b3d12;border:1px solid #c8e6c9;font-size:0.67rem;">
                                             ${window.icon('calc', '', `style="font-size:0.6rem;"`)} TOTAL
                                         </td>
-                                        <td style="padding:7px 11px;text-align:left;font-weight:800;color:#0b3d12;border:1px solid #c8e6c9;">${pKwh.toLocaleString(undefined,{maximumFractionDigits:2})}</td>
+                                        <td style="padding:7px 11px;text-align:right;font-weight:800;color:#0b3d12;border:1px solid #c8e6c9;">${pKwh.toLocaleString(undefined,{maximumFractionDigits:2})}</td>
                                         <td style="padding:7px 11px;text-align:right;font-weight:800;color:#0b3d12;border:1px solid #c8e6c9;">${pAmt.toLocaleString(undefined,{maximumFractionDigits:2})}</td>
                                         <td style="padding:7px 11px;text-align:right;font-weight:800;color:#0b3d12;border:1px solid #c8e6c9;">${pGhg.toFixed(4)}</td>
                                         ${canEditRegionEnv ? `<td style="border:1px solid #c8e6c9;"></td>` : ''}
@@ -1240,6 +1218,19 @@
     Object.defineProperty(window, '_wasteData', { get: () => wasteData, set: v => { wasteData = v; }, configurable: true });
     Object.defineProperty(window, '_fuelData', { get: () => fuelData, set: v => { fuelData = v; }, configurable: true });
     Object.defineProperty(window, '_waterData', { get: () => waterData, set: v => { waterData = v; }, configurable: true });
+
+    // Called by the year switch. Drops the rows of the year we left, then reloads if the Env tab is open.
+    // (If the tab is not open, the load runs the next time the tab is opened.)
+    window.envResetForYearSwitch = function() {
+        envData = []; wasteData = []; waterData = []; fuelData = [];
+        appliancesData = {}; applAcRows = {}; appliancesDataYear = null;
+        window._envYjsSig = null; _envLastLoad = null;
+        try {
+            if (typeof state !== 'undefined' && state.currentTab === 'env-monitoring' && typeof window.envInitChart === 'function') {
+                window.envInitChart();
+            }
+        } catch (e) { /* the next tab open loads the data */ }
+    };
 
 
     // ── Water overall summary ──────────────────────────────────────────────────
@@ -1335,13 +1326,14 @@
     window.appliancesUpdateSummary = appliancesUpdateSummary;
 
     // Fixed column widths so the Month column stays narrow (Month | Floor area | kWh | Amount | GHG | [delete])
-    function envColgroup(canEdit) {
-        return '<colgroup><col style="width:64px"><col style="width:130px"><col><col style="width:130px"><col style="width:110px">' + (canEdit ? '<col style="width:40px">' : '') + '</colgroup>';
+    // kWh column is capped (44%) so Amount and GHG stay close to it; Amount/GHG share the rest. Office/Building column only when it has data (or in edit mode).
+    function envColgroup(canEdit, showLoc) {
+        return '<colgroup><col style="width:64px">' + (showLoc ? '<col style="width:130px">' : '') + '<col style="width:44%"><col><col>' + (canEdit ? '<col style="width:40px">' : '') + '</colgroup>';
     }
 
-    function envBuildRows(rows, canEdit) {
+    function envBuildRows(rows, canEdit, showLoc) {
         if (!rows.length) {
-            return `<tr><td colspan="${canEdit ? 6 : 5}" style="padding:18px;text-align:center;color:var(--text-secondary);font-size:0.72rem;font-style:italic;">
+            return `<tr><td colspan="${(canEdit ? 6 : 5) - (showLoc ? 0 : 1)}" style="padding:18px;text-align:center;color:var(--text-secondary);font-size:0.72rem;font-style:italic;">
                 ${window.icon('seedling', '', `style="opacity:0.2;margin-right:5px;"`)}No entries yet${canEdit ? ' — use the form above' : ''}.
             </td></tr>`;
         }
@@ -1358,8 +1350,8 @@
                 const pct = maxKwh > 0 ? Math.max(2, Math.round((Number(r.kwh) || 0) / maxKwh * 100)) : 0;
                 html += `<tr style="background:${i%2===0?'var(--bg-card)':'var(--input-bg)'};">
                     ${i===0 ? `<td rowspan="${mRows.length}" title="${month}" style="padding:6px 11px;text-align:left;font-weight:800;color:#0b3d12;border:1px solid #e8f5e9;vertical-align:middle;white-space:nowrap;">${month.slice(0,3)}</td>` : ''}
-                    <td style="padding:6px 11px;border:1px solid #e8f5e9;color:#000;font-weight:600;text-align:left;vertical-align:middle;overflow-wrap:anywhere;">${r.location}</td>
-                    <td style="padding:6px 11px;text-align:left;border:1px solid #e8f5e9;color:#000;font-weight:600;">${r.kwh.toLocaleString()}<span style="display:block;height:4px;border-radius:2px;background:#66bb6a;margin-top:3px;width:${pct}%;"></span></td>
+                    ${showLoc ? `<td style="padding:6px 11px;border:1px solid #e8f5e9;color:#000;font-weight:600;text-align:left;vertical-align:middle;overflow-wrap:anywhere;">${r.location}</td>` : ''}
+                    <td style="padding:6px 11px;border:1px solid #e8f5e9;color:#000;font-weight:600;"><div style="display:flex;align-items:center;gap:10px;"><span style="flex:1;height:4px;border-radius:2px;background:#e8f5e9;"><span style="display:block;height:4px;border-radius:2px;background:#66bb6a;width:${pct}%;"></span></span><span style="min-width:64px;text-align:right;">${r.kwh.toLocaleString()}</span></div></td>
                     <td style="padding:6px 11px;text-align:right;border:1px solid #e8f5e9;color:#000;font-weight:600;">${r.amount.toLocaleString()}</td>
                     <td style="padding:6px 11px;text-align:right;border:1px solid #e8f5e9;color:#000;font-weight:600;">${r.ghg.toFixed(4)}</td>
                     ${canEdit ? `<td style="padding:5px 7px;text-align:center;border:1px solid #e8f5e9;">
@@ -1395,7 +1387,7 @@
         const potAmt   = parseFloat(document.getElementById('wtr-pot-amt-'+suffix)?.value)   || 0;
         const indM3    = parseFloat(document.getElementById('wtr-ind-m3-'+suffix)?.value)    || 0;
         const indAmt   = parseFloat(document.getElementById('wtr-ind-amt-'+suffix)?.value)   || 0;
-        const _newWaterRow = { id: Date.now()+Math.random(), region: regionRaw, project: projName||'', month, domM3, domAmt, potLit, potAmt, indM3, indAmt };
+        const _newWaterRow = { id: Date.now()+Math.random(), year: envCurYear(), region: regionRaw, project: projName||'', month, domM3, domAmt, potLit, potAmt, indM3, indAmt };
         waterData.push(_newWaterRow);
         if (typeof saveEnvRowToFirebase === 'function') saveEnvRowToFirebase('env_water_rows', _newWaterRow);
         ['wtr-dom-m3-','wtr-dom-amt-','wtr-pot-lit-','wtr-pot-amt-','wtr-ind-m3-','wtr-ind-amt-'].forEach(p => {
@@ -1437,6 +1429,8 @@
         window._tabRegionSetOpen('wtr', rk, !waterCollapsed[regionRaw]);
     };
 
+    window.waterRenderRegions = waterRenderRegions;
+    window.waterUpdateSummary = waterUpdateSummary;
     function waterRenderRegions() {
         const container = document.getElementById('env-water-regions-container');
         if (!container) return;
@@ -1659,7 +1653,7 @@
         const septage   = parseFloat(document.getElementById('waste-sep-'+suffix)?.value) || 0;
         const remarks   = (document.getElementById('waste-rem-'+suffix)?.value || '').trim();
 
-        wasteData.push({ id: Date.now() + Math.random(), region: regionRaw, project: projName || '', month, location: loc, bioGen, bioDisp, bioDiverted, nonbioGen, nonbioDisp, nonbioDiverted, recGen, recDisp, recDiverted, hazGen, hazDisp, septage, remarks });
+        wasteData.push({ id: Date.now() + Math.random(), year: envCurYear(), region: regionRaw, project: projName || '', month, location: loc, bioGen, bioDisp, bioDiverted, nonbioGen, nonbioDisp, nonbioDiverted, recGen, recDisp, recDiverted, hazGen, hazDisp, septage, remarks });
 
         const _newWasteRow = wasteData[wasteData.length - 1];
         if (window.ESHDataSync) {
@@ -1932,5 +1926,6 @@
         container.innerHTML = html;
     }
     window.wasteRenderRegions = wasteRenderRegions;
+    window.wasteUpdateSummary = wasteUpdateSummary;
 
 })();

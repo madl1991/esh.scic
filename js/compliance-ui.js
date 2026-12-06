@@ -1049,7 +1049,7 @@
             };
             const label = cv === 0 ? 'Overall Average' : M[cv - 1];
             return arrow(prevOk, cv - 1, '&#8249;', cv - 1 === 0 ? 'Overall Average' : M[cv - 2]) +
-                '<span class="rc-month-label" style="font-size:0.95rem;font-weight:700;text-transform:uppercase;' + (cv === 0 ? 'color:var(--hv-muted);' : '') + 'min-width:140px;text-align:center;letter-spacing:0.05em;">' + label + '</span>' +
+                '<span class="rc-month-label" style="font-size:0.75rem;font-weight:700;text-transform:uppercase;' + (cv === 0 ? 'color:var(--hv-muted);' : '') + 'min-width:140px;text-align:center;letter-spacing:0.05em;">' + label + '</span>' +
                 arrow(nextOk, cv + 1, '&#8250;', M[cv]);
         };
 
@@ -1100,12 +1100,13 @@
                             if (!chart.chartArea) return _upBgColors[dataIndex];
                             return _barVerticalGradient(chart.ctx, chart.chartArea, _upBgColors[dataIndex]);
                         };
+                        const _rgSame = JSON.stringify(state.charts.region.data.datasets[0].data) === JSON.stringify(regionAvgs); // same numbers: skip the animation (it hides the % labels for ~0.6s)
                         state.charts.region.data.datasets[0].data = regionAvgs;
                         state.charts.region.data.datasets[0].backgroundColor = _upGradientFn;
                         state.charts.region.data.datasets[0].hoverBackgroundColor = _upGradientFn;
                         state.charts.region.data.datasets[0].borderWidth = 0;
                         state.charts.region.data.datasets[0].hoverBorderWidth = 0;
-                        state.charts.region.update({
+                        if (!_rgSame) state.charts.region.update({
                             duration: 600,
                             easing: 'easeInOutQuart'
                         });
@@ -1225,10 +1226,10 @@
                             '.status-donut .sd-slice{cursor:pointer;}' +
                             '.status-donut .sd-gap{stroke:var(--hv-panel,var(--bg-card,#fff));stroke-width:6;}' +
                             '.status-donut text{font-family:Inter,sans-serif;text-anchor:middle;dominant-baseline:middle;pointer-events:none;}' +
-                            '.status-donut .sd-pct{font-weight:700;font-size:36px;fill:#1b5e20;}' +
+                            '.status-donut .sd-pct{font-weight:700;font-size:36px;fill:#1565c0;}' +
                             '.status-donut .sd-lbl{font-size:17px;fill:#666;}' +
-                            '.status-donut .sd-sub{font-size:13px;fill:#8a948c;}' +
-                            'body.dark-mode .status-donut .sd-pct{fill:#66bb6a;}' +
+                            '.status-donut .sd-sub{font-size:13px;fill:#5f6b62;}' +
+                            'body.dark-mode .status-donut .sd-pct{fill:#64b5f6;}' +
                             'body.dark-mode .status-donut .sd-lbl{fill:#c4c4c4;}' +
                             'body.dark-mode .status-donut .sd-sub{fill:#9aa8a0;}' +
                             '.status-donut .sd-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;padding:8px 0 0;font-size:12px;color:#666;}' +
@@ -1245,7 +1246,8 @@
                     if (!host) {
                         host = document.createElement('div');
                         host.className = 'status-donut';
-                        host._sdPending = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+                        host._sdPending = !window._sdIntroDone && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); // plays once per visit: Edit / Save / Cancel rebuild the card but must not replay it
+                        window._sdIntroDone = true;
                         statusCtx.parentNode.appendChild(host);
                     }
                     const hidden = [false, false, false];
@@ -2334,8 +2336,6 @@
         }
 
         function _ltaAutoEditMode() {
-            const _isPastYr = state.selectedYear < Math.max(...availableYears);
-            if (_isPastYr && !state.isAdmin) return; // past year — non-admin view-only
             if (!state.isEditing) {
                 state.isEditing = true;
                 document.body.classList.add('is-editing');

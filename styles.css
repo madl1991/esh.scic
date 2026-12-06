@@ -1029,8 +1029,11 @@
         .ud-body { padding: 8px; }
 
         
-        .year-dropdown { min-width: 100px; width: fit-content; }
-        .year-dropdown .ud-header { justify-content: center; text-align: center; }
+        .year-dropdown { min-width: 120px; width: fit-content; border-radius: 6px; box-shadow: none; }
+        body.dark-mode .year-dropdown { box-shadow: none; }
+        .year-dropdown .ud-header { padding: 8px 12px; justify-content: flex-start; text-align: left; }
+        .year-dropdown .ud-header-text,
+        body.dark-mode .year-dropdown .ud-header-text { font-size: 11px; font-weight: 400; letter-spacing: 0.06em; color: var(--text-secondary); }
 
         @keyframes dropdownSlideIn {
             from {
@@ -1048,35 +1051,38 @@
         .year-options {
             max-height: 300px;
             overflow-y: auto;
-            padding: 5px;
+            padding: 0;
         }
 
         .year-option {
-            padding: 7px 16px;
+            padding: 9px 12px;
             cursor: pointer;
-            border-radius: 7px;
-            margin: 2px 0;
+            border-radius: 0;
+            margin: 0;
             display: flex;
             align-items: center;
-            justify-content: center;
+            justify-content: space-between;
             font-size: 0.82rem;
             font-weight: 500;
             color: var(--text-primary);
             transition: background 0.15s;
             white-space: nowrap;
-            text-align: center;
+            text-align: left;
         }
+
+        .year-option:hover { background: #f3f4f6; }
+        body.dark-mode .year-option:hover { background: rgba(255,255,255,0.06); }
 
         .year-option.active {
-            background: #c8e6c9;
+            background: #e8f5e9;
             color: #1b5e20;
-            font-weight: 700;
+            font-weight: 500;
         }
+        .year-option.active::after { content: '\2713'; font-size: 0.8rem; margin-left: 12px; }
 
         body.dark-mode .year-option.active {
-            background: rgba(46,125,50,0.35);
-            color: #43a047;
-            font-weight: 700;
+            background: rgba(46,125,50,0.25);
+            color: #66bb6a;
         }
 
         
@@ -3702,19 +3708,26 @@ body.dark-mode ::-webkit-scrollbar-thumb:hover { background: rgba(76,175,80,0.55
     content: "\f64f" !important;
 }
 
-/* NORTH LUZON → fa-mountain (f6fc) */
+/* NORTH LUZON → fa-mountain-sun (e52f) */
 .region-banner.region-north-luzon .region-icon::before {
-    content: "\f6fc" !important;
+    content: "\e52f" !important;
 }
 
-/* SOUTH LUZON → fa-tree (f1bb) */
+/* SOUTH LUZON → fa-volcano (f770) */
 .region-banner.region-south-luzon .region-icon::before {
-    content: "\f1bb" !important;
+    content: "\f770" !important;
 }
 
 /* VISAYAS / MINDANAO → fa-water (f773) */
 .region-banner.region-visayas--mindanao .region-icon::before {
     content: "\f773" !important;
+}
+
+/* Equal icon box: icons have different widths (city 1.25em, water 1.125em, volcano 1em), which pushed NCR and VISMIN names to the right. */
+.region-banner:is(.region-corporate, .region-plant-operations, .region-ncr, .region-south-luzon, .region-north-luzon, .region-visayas--mindanao) .region-icon {
+    width: 1.25em;
+    flex: none;
+    text-align: center;
 }
 
 /* ── 12. REGION BANNER SUBTITLES — full name below the short region label ──── */
@@ -4040,13 +4053,13 @@ body.dark-mode ::-webkit-scrollbar-thumb:hover { background: rgba(76,175,80,0.55
     .settings-tabs::-webkit-scrollbar { display: none; }
     .settings-tab {
       flex: 0 0 auto; display: flex; align-items: center; gap: 7px; padding: 12px 0;
-      background: none; border: none; border-bottom: 3px solid transparent; margin-bottom: -1px;
+      background: none; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px;
       color: var(--text-secondary); font-family: var(--font-main); font-size: 0.78rem; font-weight: 700;
       letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; white-space: nowrap;
       transition: color 0.15s, border-color 0.15s;
     }
     .settings-tab:hover { color: #2e7d32; }
-    .settings-tab.active { color: #2e7d32; border-bottom-color: #7ed957; }
+    .settings-tab.active { color: #2e7d32; border-bottom-color: #2e7d32; }
     .settings-tab-panel { display: none; flex-direction: column; gap: 28px; padding-top: 24px; }
     .settings-tab-panel.active { display: flex; }
     /* Profile: Display Name (left) and Account Info (right) side by side */
@@ -4130,7 +4143,7 @@ body.dark-mode ::-webkit-scrollbar-thumb:hover { background: rgba(76,175,80,0.55
     .username-display-text { font-size: 1.05rem; font-weight: 500; color: var(--text-primary); }
     .username-edit-btn {
       background: none; border: none; cursor: pointer;
-      color: #1976D2; font-size: 0.85rem; font-weight: 600;
+      color: #2e7d32; font-size: 0.85rem; font-weight: 600;
       display: flex; align-items: center; gap: 4px;
     }
 
@@ -4324,7 +4337,7 @@ body.dark-mode .settings-msg.error {color:#e47777}
 body.dark-mode .settings-msg.info {color:#70a9eb}
 body.dark-mode .firebase-status-badge.connected {color:#88d38c}
 body.dark-mode .firebase-status-badge.disconnected {color:#e47777}
-body.dark-mode .username-edit-btn {color:#70aeeb}
+body.dark-mode .username-edit-btn {color:#81c784}
 body.dark-mode .sec-badge-green {background:#293d2b;color:#88dd8e}
 body.dark-mode .sec-badge-blue {background:#1c3547;color:#70a9eb}
 body.dark-mode .pm-note { border-bottom-color: #2f4034; }
@@ -5193,6 +5206,8 @@ body.dark-mode .chart-box h3 { color:#f1f1f1; }
 .chart-box h3 .cb-hint { margin-left:auto; font-size:0.72rem; font-weight:500; letter-spacing:0; text-transform:none; color:var(--hv-muted); }
 .chart-box h3 .cb-hint i { font-size:0.72rem; width:auto; margin-right:2px; }
 .chart-box .rc-month-nav { margin:0 0 10px !important; }
+/* Project Status: same-height row as the month nav on the left card, so both cards line up */
+.chart-box .rc-asof { display:flex; align-items:center; justify-content:center; min-height:1.3rem; margin:0 0 10px; font-size:0.75rem; font-weight:600; letter-spacing:0.03em; color:var(--hv-muted); }
 @media (max-width:520px) { .chart-box h3 .cb-hint { display:none; } }
 
 
@@ -6882,49 +6897,52 @@ body.dark-mode .doe-clean input[type="date"].doe-in { border-color: #3a4d3f; }
 
 
 /* ── Position list modal (opens when a position count is clicked) — table look matches the KPM report tables ── */
-.modal-content.pl-modal { max-width: 780px; width: 94%; padding: 16px 18px 18px; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; max-height: 88vh; }
-.pl-modal .pm-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex: none; }
-.pl-modal .pm-titles { flex: 1; min-width: 0; }
-.pl-modal .modal-icon { width: 38px; height: 38px; font-size: 17px; margin: 0; flex: none; box-shadow: none; }
-.pl-modal .modal-header { font-size: .9rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #2e7d32; margin: 0; line-height: 1.15; }
-.pl-modal .modal-subtitle { text-align: left; font-size: 0.72rem; margin: 3px 0 0; }
-.pl-modal .modal-close { flex: none; }
+.mdl.pl-modal { background: #fff; width: 94%; max-width: 1000px; max-height: 88vh; animation: scaleIn 0.25s ease-out; }
+.pl-modal .pl-body { display: flex; flex-direction: column; overflow: hidden; }
+.pl-modal .pl-top { display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px solid #eef1ef; flex: none; }
+.pl-modal .pl-titles { flex: 1; min-width: 0; }
+.pl-modal .pl-top .pl-search { width: 300px; max-width: 45%; margin: 0; }
+.pl-modal .pl-body { padding: 0; }
+body.dark-mode .mdl.pl-modal { background: var(--bg-card); }
+.pl-modal .pl-name-head { font-size: 0.95rem; font-weight: 700; color: #1b5e20; letter-spacing: 0.2px; text-transform: uppercase; }
+.pl-modal .pl-sub { font-size: 0.68rem; color: #4a5750; font-weight: 600; margin-top: 4px; }
+.pl-modal .pl-inner { padding: 14px 20px 18px; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+body.dark-mode .pl-modal .pl-top { border-bottom-color: #2f4034; }
+body.dark-mode .pl-modal .pl-sub { color: #a9b8ad; }
 .pl-search { width: 100%; box-sizing: border-box; padding: 9px 12px; margin-bottom: 12px; flex: none; border: 1px solid #a5d6a7; border-radius: 8px; background: var(--bg-card); color: var(--text-primary); font-size: 0.78rem; outline: none; }
 .pl-search:focus { border-color: #2e7d32; box-shadow: none; }
-.pl-table-wrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; background: #fff; border: 1px solid #e3e9e4; border-radius: 10px; }
-.pl-modal table.pl-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: .72rem; }
+.pl-modal .pl-table-wrap { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+.pl-modal table.pl-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: .8125rem; }
 .pl-modal .pl-table th,
-.pl-modal .pl-table td { min-width: 0; width: auto; padding: 9px 8px; text-align: center; white-space: normal; word-break: break-word; vertical-align: middle; border: 0; border-right: 1px solid #e3e9e4; border-bottom: 1px solid #e3e9e4; }
-.pl-modal .pl-table th:last-child,
-.pl-modal .pl-table td:last-child { border-right: 0; }
-.pl-modal .pl-table tbody tr:last-child td { border-bottom: 0; }
-.pl-modal .pl-table thead th { position: sticky; top: 0; z-index: 1; background: #b9dfbb; color: #1b5e20; font-size: .65rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
-.pl-modal .pl-table tbody td { background: #fff; color: #4b554d; font-weight: 500; }
-.pl-modal .pl-table tbody tr:nth-child(even) td { background: #f4faf4; }
+.pl-modal .pl-table td { min-width: 0; width: auto; padding: 11px 12px; text-align: left; white-space: normal; word-break: break-word; vertical-align: middle; border: 0; }
+.pl-modal .pl-table thead th { position: sticky; top: 0; z-index: 1; background: #eef3ef; color: #4b554d; font-size: .75rem; font-weight: 600; letter-spacing: 0; text-transform: none; white-space: nowrap; border: 0 !important; }
+.pl-modal .pl-table thead th:first-child { border-radius: 8px 0 0 8px; }
+.pl-modal .pl-table thead th:last-child { border-radius: 0 8px 8px 0; }
+.pl-modal .pl-table tbody td { background: transparent; color: #1f2d23; font-weight: 400; }
+.pl-modal .pl-table tbody tr:nth-child(even) td { background: #f6faf6; }
 .pl-modal .pl-table tbody tr:hover td { background: #e8f5e9; }
-.pl-modal .pl-table th:nth-child(1), .pl-modal .pl-table td:nth-child(1) { width: 40px; padding-left: 4px; padding-right: 4px; }
-.pl-modal .pl-table th:nth-child(2), .pl-modal .pl-table td:nth-child(2) { width: 38%; text-align: left; padding-left: 14px; }
-.pl-modal .pl-table th:nth-child(3), .pl-modal .pl-table td:nth-child(3) { text-align: left; }
-.pl-modal .pl-table th:nth-child(4), .pl-modal .pl-table td:nth-child(4) { width: 84px; }
+.pl-modal .pl-table th:nth-child(1), .pl-modal .pl-table td:nth-child(1) { width: 44px; }
+.pl-modal .pl-table th:nth-child(2), .pl-modal .pl-table td:nth-child(2) { width: 40%; }
+.pl-modal .pl-table td:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-modal .pl-table th:nth-child(4), .pl-modal .pl-table td:nth-child(4) { width: 92px; }
 .pl-modal .pl-table td.pl-num { color: #8a948c; font-weight: 400; }
-.pl-modal .pl-table td.pl-name { font-weight: 700; color: #1f2d23; }
+.pl-modal .pl-table td.pl-name { font-weight: 600; color: #1f2d23; }
 .pl-link { cursor: pointer; color: #1f2d23; }
 .pl-link:hover { color: #2e7d32; text-decoration: underline; }
 .pl-oic { background: #fff3e0; color: #e65100; border: 1px solid #ffb74d; border-radius: 10px; padding: 0 6px; font-size: 0.6rem; font-weight: 800; margin-left: 4px; white-space: nowrap; }
-.pl-gen { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
-.pl-gen.m { color: #1565c0; }
-.pl-gen.f { color: #c2185b; }
+.pl-gen { display: inline; font-size: inherit; font-weight: 400; letter-spacing: 0; text-transform: none; white-space: nowrap; color: #5b6a60; }
 .pl-modal .pl-empty { text-align: center; padding: 18px; color: #8a948c; font-style: italic; }
 
-body.dark-mode .pl-table-wrap { background: var(--bg-card, #1e2a22); border-color: #2f4034; }
-body.dark-mode .pl-modal .pl-table th, body.dark-mode .pl-modal .pl-table td { border-color: #2f4034; }
-body.dark-mode .pl-modal .pl-table thead th { background: #2e5a34; color: #e8f5e9; }
-body.dark-mode .pl-modal .pl-table tbody td { background: var(--bg-card, #1e2a22); color: #c8e6c9; }
-body.dark-mode .pl-modal .pl-table tbody tr:nth-child(even) td { background: #243329; }
+body.dark-mode .pl-modal .pl-table-wrap { background: transparent; box-shadow: none; }
+body.dark-mode .pl-modal .pl-table thead th { background: #1f2d23; color: #a9b8ad; }
+body.dark-mode .pl-modal .pl-table tbody td { background: transparent; color: #e6efe8; }
+body.dark-mode .pl-modal .pl-table tbody tr:nth-child(even) td { background: #1a251d; }
 body.dark-mode .pl-modal .pl-table tbody tr:hover td { background: #2b4132; }
-body.dark-mode .pl-modal .pl-table td.pl-name, body.dark-mode .pl-link { color: #e8f5e9; }
+body.dark-mode .pl-modal .pl-table td.pl-num { color: #7d8b80; }
+body.dark-mode .pl-modal .pl-table td.pl-name, body.dark-mode .pl-link { color: #e6efe8; }
 body.dark-mode .pl-link:hover { color: #a5d6a7; }
 body.dark-mode .pl-search { border-color: #2f4034; }
+body.dark-mode .pl-gen { color: #a9b8ad; }
 
 /* ═══════════════════════════════════════════════════════════════════════
    OSH PERSONNEL REQUIREMENT MONITORING — table look matched to the
@@ -6952,8 +6970,8 @@ body.dark-mode .pl-search { border-color: #2f4034; }
 #osh2-regions-container .env-tbl thead th.env-th-dark,
 #osh2-regions-container .env-tbl thead th.env-th-sticky { background: #9ecf9b; }
 
-#osh2-regions-container .env-tbl tbody tr:nth-child(odd)  { background: #edf7ed !important; }
-#osh2-regions-container .env-tbl tbody tr:nth-child(even) { background: #f9fdf9 !important; }
+#osh2-regions-container .env-tbl tbody tr:nth-child(odd)  { background: #fff !important; }
+#osh2-regions-container .env-tbl tbody tr:nth-child(even) { background: #fff !important; }
 #osh2-regions-container .env-tbl tbody td {
     border: 1px solid #c8e6c9;
     vertical-align: middle;
@@ -6980,7 +6998,7 @@ body.dark-mode #osh2-regions-container .env-tbl thead th.env-th-dark,
 body.dark-mode #osh2-regions-container .env-tbl thead th.env-th-sticky {
     background: #163518; color: #a5d6a7; border-color: #2e7d32;
 }
-body.dark-mode #osh2-regions-container .env-tbl tbody tr:nth-child(odd)  { background: #1f2e1f !important; }
+body.dark-mode #osh2-regions-container .env-tbl tbody tr:nth-child(odd)  { background: var(--bg-card) !important; }
 body.dark-mode #osh2-regions-container .env-tbl tbody tr:nth-child(even) { background: var(--bg-card) !important; }
 body.dark-mode #osh2-regions-container .env-tbl tbody td { border-color: rgba(46,125,50,0.25); }
 
@@ -6994,11 +7012,48 @@ body.dark-mode #osh2-regions-container .env-tbl tbody td { border-color: rgba(46
 .mdl-chips { display:flex; gap:6px; margin-top:5px; flex-wrap:wrap; align-items:center; }
 .mdl-chip { font-size:0.62rem; color:#4a5750; border:1px solid #d5dbd7; padding:2px 9px; border-radius:20px; font-weight:600; background:transparent; }
 .mdl-gap { height:10px; flex-shrink:0; }
+/* Personnel Profile — certificate card status colors (valid = green, expiring = orange, expired = red) */
+#pc-cert-list .pc-cert[data-st="valid"] .pc-cert-days,
+#pc-cert-list .pc-cert[data-st="valid"] .pc-cert-badge,
+#pc-cert-list .pc-cert[data-st="valid"] .pc-cert-pdf { color:#1b5e20 !important; }
+#pc-cert-list .pc-cert[data-st="expiring"] .pc-cert-days,
+#pc-cert-list .pc-cert[data-st="expiring"] .pc-cert-badge,
+#pc-cert-list .pc-cert[data-st="expiring"] .pc-cert-pdf { color:#e65100 !important; }
+#pc-cert-list .pc-cert[data-st="expired"] .pc-cert-days,
+#pc-cert-list .pc-cert[data-st="expired"] .pc-cert-badge,
+#pc-cert-list .pc-cert[data-st="expired"] .pc-cert-pdf { color:#c62828 !important; }
 body.dark-mode .mdl-sub { color:#9fb0a5; }
 body.dark-mode .mdl-chip { color:#c5d3ca; border-color:#2f4034; }
 body.dark-mode .mdl-x { color:#9fb0a5; }
 body.dark-mode .mdl-x:hover { color:#e6efe8; }
 .mdl-body.flex { display:flex; flex-direction:column; overflow-y:auto; }
+
+/* ESH award detail modal (safetyViewAwardDetail): title over the photo, info as label/value rows */
+.aw-hero { position:relative; overflow:hidden; min-height:150px; background:linear-gradient(135deg,#25392a,#1d2d21); }
+.aw-hero::after { content:""; position:absolute; inset:0; background:linear-gradient(to top,rgba(8,20,12,.88) 0%,rgba(8,20,12,.55) 38%,rgba(8,20,12,0) 70%); pointer-events:none; }
+.aw-hero-img { display:block; width:100%; max-height:320px; object-fit:cover; cursor:zoom-in; }
+.aw-hero-txt { position:absolute; z-index:2; left:18px; right:18px; bottom:14px; color:#fff; pointer-events:none; }
+.aw-kicker { font-size:0.7rem; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; opacity:.85; }
+.aw-hero-title { margin-top:3px; font-size:1.35rem; font-weight:700; line-height:1.2; }
+.aw-thumbs { display:flex; gap:6px; flex-wrap:wrap; padding:10px 18px 0; }
+.aw-thumbs img { width:52px; height:52px; object-fit:cover; border-radius:6px; cursor:zoom-in; }
+.aw-info { padding:14px 18px 16px; }
+.aw-meta { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:0; padding:10px 0; font-size:0.78rem; border-top:1px solid var(--border-color); border-bottom:1px solid var(--border-color); }
+.aw-meta dt { font-weight:600; color:var(--text-secondary); }
+.aw-meta dd { margin:0; color:var(--text-primary); }
+.aw-desc { margin-top:12px; font-size:0.8rem; color:var(--text-primary); white-space:pre-wrap; }
+
+/* Glass modal: opt in with cls:'mdl-glass' in _mdlHtml / eshMountModal. Frosted frame, header sits over the photo. Other modals are not affected. To undo: delete this block. */
+html body .mdl.mdl-glass { position:relative; overflow-y:auto; background:rgba(246,247,246,.82); border:1px solid rgba(255,255,255,.4); border-radius:16px; -webkit-backdrop-filter:blur(18px) saturate(140%); backdrop-filter:blur(18px) saturate(140%); box-shadow:0 24px 60px rgba(0,0,0,.45); }
+html body.dark-mode .mdl.mdl-glass { background:rgba(23,33,26,.7); border-color:rgba(255,255,255,.14); }
+html body .mdl.mdl-glass .mdl-head { position:absolute; top:0; left:0; right:0; z-index:5; padding:14px 16px 28px; background:linear-gradient(to bottom,rgba(8,20,12,.7),rgba(8,20,12,0)); }
+html body .mdl-glass .mdl-title, html body .mdl-glass .mdl-ic { color:#fff !important; text-shadow:0 1px 6px rgba(0,0,0,.6); }
+html body .mdl-glass .mdl-title { font-size:0.78rem; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; }
+html body .mdl.mdl-glass .mdl-body, html body.dark-mode .mdl.mdl-glass .mdl-body { margin:0; background:transparent; border:0; border-radius:0; overflow:visible; flex:none; }
+html body .mdl.mdl-glass .mdl-foot { border-top:1px solid rgba(128,128,128,.25); }
+/* Glass modal: the shared × only changes colour (white, because it sits on the photo). Shape and size stay as the shared .mdl-x. */
+html body .mdl-glass .mdl-x, html body.dark-mode .mdl-glass .mdl-x { color:#fff !important; text-shadow:0 1px 6px rgba(0,0,0,.75); }
+html body .mdl-glass .mdl-x:hover, html body.dark-mode .mdl-glass .mdl-x:hover { color:#fff !important; background:rgba(0,0,0,.4); border-radius:4px; }
 
 /* NOV modals: one row per NOV, violations open under the row */
 .nvs { border:1px solid var(--border-color); border-radius:8px; overflow:hidden; margin-bottom:12px; }
@@ -7552,8 +7607,6 @@ body.dark-mode .env-tbl.doe-clean th.env-th-left { color:#a3b0a7 !important; }
 body.dark-mode .pl-modal .modal-header { color:#81c784 !important; }
 body.dark-mode .modal-content .pm-head .modal-header { color:#81c784 !important; }
 body.dark-mode .pl-oic { background:#4a3719 !important;color:#ffab70 !important;border-color:#825f2b !important; }
-body.dark-mode .pl-gen.m { color:#70a9eb !important; }
-body.dark-mode .pl-gen.f { color:#eb70a0 !important; }
 body.dark-mode .nvt-btn { color:#81c784 !important;border-color:#4caf50 !important; }
 body.dark-mode .sa-btn { color:#81c784 !important;border-color:#4caf50 !important; }
 
@@ -8977,7 +9030,7 @@ body.dark-mode .region-banner.overall-rb[id*="PLANT"] .region-name::after {
 /* ── Corporate banner subtitle: show "Corporate Office" again (same look as Plant Operations) ── */
 .region-banner.region-corporate:not(#_x) .region-name::after,
 body.dark-mode .region-banner.region-corporate:not(#_x) .region-name::after {
-    content: "Company-wide" !important;
+    content: "Corporate Office" !important;
     display: block !important;
     visibility: visible !important;
     color: #000 !important;
@@ -9194,12 +9247,23 @@ body.dark-mode .tooltip-content::after { border-color: #4a524c; }
 /* ═══ Project rows — quiet style (thin flat ring, plain dates, soft status pill) ═══════════════════
    Region banner is not touched. To undo: delete this block.                                         */
 .circular-progress {
-    background: conic-gradient(#2e7d32 var(--percentage), #e0e0e0 0);
+    background: conic-gradient(var(--ring-c) var(--percentage), #e0e0e0 0);
     box-shadow: none;
 }
 .circular-progress::before { display: none; }
 .circular-progress-inner { width: 34px; height: 34px; box-shadow: none; font-size: 0.7rem; font-weight: 600; }
-body.dark-mode .circular-progress { background: conic-gradient(#66bb6a var(--percentage), #3a3f3b 0); }
+body.dark-mode .circular-progress { background: conic-gradient(var(--ring-c) var(--percentage), #3a3f3b 0); }
+
+/* Project ring, size A: 48px ring, 40px inside, smaller % sign. Colour follows the rating through data-rate on .circular-progress
+   (g = 90% and up, a = 70% to 89%, r = below 70%), same bands as the Monthly Compliance Gap Analysis legend. No data-rate = green. To undo: delete this block. */
+.circular-progress { --ring-c:#2e7d32; width:48px; height:48px; }
+body.dark-mode .circular-progress { --ring-c:#66bb6a; }
+.circular-progress[data-rate="a"] { --ring-c:#e08a00; }
+body.dark-mode .circular-progress[data-rate="a"] { --ring-c:#ffb74d; }
+.circular-progress[data-rate="r"] { --ring-c:#c62828; }
+body.dark-mode .circular-progress[data-rate="r"] { --ring-c:#ef5350; }
+html body .circular-progress .circular-progress-inner { width:40px; height:40px; font-size:0.8rem; font-weight:700; font-variant-numeric:tabular-nums; color:var(--ring-c); }
+.circular-progress-inner small { font-size:0.62em; font-weight:600; margin-left:1px; opacity:0.85; }
 
 .project-dates { background: none; padding: 0; border-radius: 0; border-left: none; color: var(--text-primary); font-size: 0.68rem; }
 body.dark-mode .project-dates { background: none; }
@@ -9741,6 +9805,22 @@ body.dark-mode [id^="p-grp-body-"] .p-row-num { color: #c5d0c8 !important; }
 /* Corporate table had row lines; project tables (.p-project-card) already have none. Match them. */
 [id^="p-grp-body-"] tbody tr td { border-bottom: none !important; }
 
+/* ESH Personnel Monitoring tables: same look as the Position List table (light zebra, soft header, no heavy lines) */
+[id^="p-grp-body-"] thead tr, .p-project-card thead tr { background: transparent !important; border-bottom: 0 !important; }
+[id^="p-grp-body-"] thead th, .p-project-card thead th { background: #eef3ef !important; border-bottom: 0 !important; font-weight: 600 !important; letter-spacing: 0 !important; }
+[id^="p-grp-body-"] thead th:first-child, .p-project-card thead th:first-child { border-radius: 8px 0 0 8px; }
+[id^="p-grp-body-"] thead th:last-child, .p-project-card thead th:last-child { border-radius: 0 8px 8px 0; }
+body:not(.dark-mode) [id^="p-grp-body-"] tbody tr[style*="#f4f6f8"],
+body:not(.dark-mode) [id^="p-grp-body-"] tbody tr[style*="#f4f6f8"] > td:first-child { background: #f6faf6 !important; }
+[id^="p-grp-body-"] tbody td:not(:first-child),
+[id^="p-grp-body-"] tbody td:not(:first-child) .p-pos-badge,
+[id^="p-grp-body-"] tbody td:not(:first-child) .p-view-text:not([style*="font-weight:800"]) { font-weight: 400 !important; }
+[id^="p-grp-body-"] tbody td:first-child .p-view-text:not([style*="font-weight:800"]) { font-weight: 600 !important; }
+body.dark-mode [id^="p-grp-body-"] thead th, body.dark-mode .p-project-card thead th { background: #1f2d23 !important; }
+body.dark-mode [id^="p-grp-body-"] tbody td:not(:first-child),
+body.dark-mode [id^="p-grp-body-"] tbody td:not(:first-child) .p-pos-badge,
+body.dark-mode [id^="p-grp-body-"] tbody td:not(:first-child) .p-view-text:not(.dk1903) { font-weight: 400 !important; }
+
 /* ═══ Brighter text colors for the summary tables (light mode only) ═══════════════════════════════
    Header, data cells, PREVIOUS column, RUNNING YTD, and the project title/address above the table.
    Dark mode is not touched (body.dark-mode keeps its own values). To undo: delete this block.       */
@@ -9769,12 +9849,12 @@ body.dark-mode .project-row .project-meta { color: #b6c9bb; }
    Light mode only. To undo: delete this block.                                                   */
 body:not(.dark-mode) .got-tbl td.got-td-proj { color: #000 !important; font-weight: 700 !important; }
 
-/* Project bar with Prev/Next (all tabs, all regions, current and future): white background + inside shadow (top and bottom only)
+/* Project bar with Prev/Next (all tabs, all regions, current and future): white background + thin line (top and bottom only)
    so the boundary still shows on a white region card. Light mode only.
    New bar? Just add class "proj-nav-bar" to it. To change the look, edit the two variables below. */
 :root {
     --proj-bar-bg: #fff;
-    --proj-bar-shadow: inset 0 3px 4px -2px rgba(0,0,0,.22), inset 0 -3px 4px -2px rgba(0,0,0,.22);
+    --proj-bar-shadow: inset 0 1px 0 #dde4de, inset 0 -1px 0 #dde4de; /* thin line top and bottom, no soft shadow */
 }
 body:not(.dark-mode) .proj-nav-bar,
 body:not(.dark-mode) .region-content > .project-row,
@@ -10279,8 +10359,8 @@ body.dark-mode #lta-entry-modal .lta-field select[name="ltamod-status"][data-st=
    One place to change colors: the --tbl-* variables (the STEP 1 block above + the two lines below).
    Covers every <table> in the dashboard, modal tables included. To exclude one table: add class "no-tbl-theme".
    Kept as they are: total rows, special columns (now / YTD / average / total), and cells or rows with their own inline background or color. */
-:root { --tbl-body-fg: #000; --tbl-zebra-bg: #f4faf4; }
-body.dark-mode { --tbl-zebra-bg: #243329; }
+:root { --tbl-body-fg: #000; --tbl-zebra-bg: var(--tbl-body-bg); }
+body.dark-mode { --tbl-zebra-bg: var(--tbl-body-bg); }
 /* header */
 html body table:not(#u1):not(#u2):not(.no-tbl-theme) th:not(.now,.avg,.ytd-header,.h-tt,.prev-year,[style*="#e65100"],[style*="#f9a825"],[style*="#fdf3c8"]) { background: var(--tbl-head-bg) !important; color: var(--tbl-head-fg) !important; border-color: var(--tbl-line) !important; }
 /* body rows: white / zebra */
@@ -10691,11 +10771,11 @@ table.got-tbl.permits-tbl th:nth-child(6) { width: 210px; }
 @keyframes osSweep { from { --os-sweep: 0; } }
 #dashboard-content.os-intro .os-a { animation: osUp .5s cubic-bezier(.22,.8,.3,1) var(--os-d, 0s) backwards; }
 #dashboard-content.os-intro .project-row.os-a .circular-progress {
-    background: conic-gradient(#2e7d32 calc(var(--percentage) * var(--os-sweep, 1)), #e0e0e0 0);
+    background: conic-gradient(var(--ring-c) calc(var(--percentage) * var(--os-sweep, 1)), #e0e0e0 0);
     animation: osSweep 1s cubic-bezier(.22,.8,.3,1) calc(var(--os-d, 0s) + .15s) backwards;
 }
 body.dark-mode #dashboard-content.os-intro .project-row.os-a .circular-progress {
-    background: conic-gradient(#66bb6a calc(var(--percentage) * var(--os-sweep, 1)), #3a3f3b 0);
+    background: conic-gradient(var(--ring-c) calc(var(--percentage) * var(--os-sweep, 1)), #3a3f3b 0);
     animation: none; /* dark mode: no per-frame conic repaint (it lagged). Row still fades/slides in via osUp. */
 }
 /* Each animated item gets its own layer while the intro runs, so only opacity/transform change per frame. Class is removed after the intro. */
@@ -10852,10 +10932,30 @@ html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-m
 html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c .osh2-cv { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-weight: 700; }
 html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c .osh2-cs { display: block; font-size: 0.62rem; font-weight: 500; margin-top: 1px; }
 html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.nr { opacity: 0.45; }
-html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.part { background: #fff3e0 !important; }
-html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.none { background: #ffebee !important; }
-html body.dark-mode:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.part { background: rgba(255,152,0,.18) !important; }
-html body.dark-mode:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.none { background: rgba(244,67,54,.18) !important; }
+/* Status = font color only (no cell fill) */
+html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.part { color: #b45309 !important; }
+html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.none { color: #b91c1c !important; }
+html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.part .osh2-cs, html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.none .osh2-cs { color: inherit !important; }
+html body.dark-mode:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.part { color: #ffb74d !important; }
+html body.dark-mode:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.none { color: #ef9a9a !important; }
+/* Dark mode: N/R (—) cells keep the row color (zebra + hover) like the other cells */
+html body.dark-mode:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.nr, html body.dark-mode:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td[style*="var(--input-bg)"] { background: transparent !important; }
+html body.dark-mode:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl tbody tr:hover td.osh2-c.nr, html body.dark-mode:not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl tbody tr:hover td[style*="var(--input-bg)"] { background: var(--row-hover, #293d2b) !important; }
+/* Light mode: N/R (—) cells are plain white */
+html body:not(.dark-mode):not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td.osh2-c.nr, html body:not(.dark-mode):not(#_a):not(#_b):not(#_c) #osh2-regions-container .osh2-tbl td[style*="var(--input-bg)"] { background: #fff !important; }
+/* No zebra here: the UNIFIED TABLE PALETTE paints every td (even rows = --tbl-zebra-bg). Same value as the body rows = no stripes. */
+#osh2-regions-container { --tbl-zebra-bg: var(--tbl-body-bg); }
+/* No shadow under the region banner (it fell on the table header) */
+html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .region-banner,
+html body:not(#_a):not(#_b):not(#_c) #osh2-regions-container .region-banner:hover { box-shadow: none !important; }
+
+/* ESH Activities and the other Total Exposures style pages: no zebra, no header shadows.
+   The UNIFIED TABLE PALETTE paints even rows with --tbl-zebra-bg; same value as the body rows = no stripes. */
+:is(.esh-tbl, .rpt-sum .rpt-table, .exp-proj, .env-sum-kpm table) { --tbl-zebra-bg: var(--tbl-body-bg); }
+html body:not(#_a):not(#_b):not(#_c) .region-banner:not(.collapsed),
+html body:not(#_a):not(#_b):not(#_c) .region-banner:not(.collapsed):hover,
+html body:not(#_a):not(#_b):not(#_c) .region-content > .project-row,
+html body:not(#_a):not(#_b):not(#_c) .region-content > .project-row + .table-container { box-shadow: none !important; }
 
 /* ═══ Summary tables (Overall Summary): show the full type name — wrap to 2 lines instead of "..." ═══
    The first column is fixed at 205px, so fullscreen never helped. Same look as the per-project tables (.exp-proj). */
@@ -10865,7 +10965,7 @@ html body:not(#_a):not(#_b):not(#_c) :is(.rpt-sum .rpt-table, .exp-proj) td:firs
 }
 
 /* ESH Environmental header: same palette as the Statistics Rate bar
-   (white card, black title, grey tabs, orange active tab with underline).
+   (white card, black title, grey tabs, green active tab with underline).
    !important is needed because index.html sets inline colors and the ix-* classes use !important. */
 .env-one .ix-5315203 {
     background: var(--bg-card, #fff) !important;
@@ -10874,23 +10974,25 @@ html body:not(#_a):not(#_b):not(#_c) :is(.rpt-sum .rpt-table, .exp-proj) td:firs
 }
 .env-one .ix-0701853 { display: none !important; }
 .env-one #env-header-sub { color: var(--ink, #000) !important; }
+/* Header line ("Electricity Consumption & GHG ... Per Region") hidden: it repeats the tab name and the Overall Summary title. Restore by deleting this line. */
+.env-one .ix-95bdc07 { display: none !important; }
 .env-one .ix-db884ea {
     background: none !important; border: none !important; border-radius: 0 !important;
     overflow: visible !important; gap: 20px !important;
 }
 .env-one .ix-db884ea button {
-    background: transparent !important; color: #8a948c !important;
-    border: none !important; border-bottom: 2px solid transparent !important; border-radius: 0 !important;
+    background: transparent !important; color: #6b7770 !important;
+    border: none !important; border-bottom: 3px solid transparent !important; border-radius: 0 !important;
     padding: 4px 2px 6px !important; letter-spacing: 0.5px;
 }
-.env-one .ix-db884ea button:hover,
-.env-one .ix-db884ea button.env-tab-on { color: #f57f17 !important; }
-.env-one .ix-db884ea button.env-tab-on { border-bottom-color: #f57f17 !important; }
+.env-one .ix-db884ea button:hover:not(.env-tab-on) { color: #1f2d23 !important; }
+.env-one .ix-db884ea button.env-tab-on { color: #1b5e20 !important; }
+.env-one .ix-db884ea button.env-tab-on { border-bottom-color: #2e7d32 !important; }
 body.dark-mode .env-one .ix-5315203 { border-bottom-color: #3f5c40 !important; }
-body.dark-mode .env-one .ix-db884ea button { color: #92a39a !important; }
-body.dark-mode .env-one .ix-db884ea button:hover,
-body.dark-mode .env-one .ix-db884ea button.env-tab-on { color: #ffb74d !important; }
-body.dark-mode .env-one .ix-db884ea button.env-tab-on { border-bottom-color: #ffb74d !important; }
+body.dark-mode .env-one .ix-db884ea button { color: #a7b5aa !important; }
+body.dark-mode .env-one .ix-db884ea button:hover:not(.env-tab-on) { color: #e8f5e9 !important; }
+body.dark-mode .env-one .ix-db884ea button.env-tab-on { color: #a5d6a7 !important; }
+body.dark-mode .env-one .ix-db884ea button.env-tab-on { border-bottom-color: #66bb6a !important; }
 
 /* Env header tabs: same vertical size in every state, and no animated padding.
    Before: active tab had more padding than inactive, and the inline "transition: all 0.2s" animated it,
@@ -11000,12 +11102,6 @@ body.dark-mode #os-project-modal #os-modal-personnel {
     padding:0 !important;
 }
 
-/* EMB modal rows: label column on the left, field starts right after it (left aligned).
-   Facility and Reference No. fill the rest of the row; Submission Date stays short. Uses the table id so no other rule can override it. */
-html body .emb-modal #emb-modal-table .emb-entry-block > div[style*="margin-bottom:6px"]:not([style*="justify-content:flex-end"]) { display: grid !important; grid-template-columns: 150px minmax(0, 1fr) !important; align-items: center !important; justify-items: start !important; }
-html body .emb-modal #emb-modal-table .emb-entry-block input[type="text"] { width: calc(100% - 16px) !important; min-width: 0 !important; max-width: none !important; margin: 7px 16px 7px 0 !important; justify-self: start !important; text-align: left !important; box-sizing: border-box !important; }
-html body .emb-modal #emb-modal-table .emb-entry-block input[type="date"] { width: 150px !important; min-width: 0 !important; max-width: 150px !important; margin: 7px 16px 7px 0 !important; justify-self: start !important; text-align: left !important; box-sizing: border-box !important; }
-
 /* Global text sharpness: smoother glyph edges and kerning on every element (inherited from body) */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
@@ -11013,7 +11109,7 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 /* Dark mode: same project bar as light mode (same layout, same inset shadow geometry). Only the colors are dark. Edit the two variables to change the look. */
 body.dark-mode {
     --proj-bar-dark-bg: var(--bg-card);
-    --proj-bar-dark-shadow: inset 0 3px 4px -2px rgba(0,0,0,.6), inset 0 -3px 4px -2px rgba(0,0,0,.6);
+    --proj-bar-dark-shadow: inset 0 1px 0 #2f4034, inset 0 -1px 0 #2f4034; /* thin line top and bottom, no soft shadow */
 }
 body.dark-mode .proj-nav-bar,
 body.dark-mode .region-content > .project-row,
@@ -11109,17 +11205,17 @@ body.dark-mode { --glass-bg: rgba(23,32,25,0.72); --glass-line: rgba(123,210,131
 
 main {
     background:
-        radial-gradient(circle at 12% 8%,  rgba(102,187,106,0.42) 0, transparent 42%),
-        radial-gradient(circle at 90% 88%, rgba(38,166,154,0.34) 0, transparent 46%),
-        radial-gradient(circle at 86% 6%,  rgba(251,192,45,0.26) 0, transparent 34%),
-        #dcebdf;
+        radial-gradient(circle at 12% 8%,  rgba(77,182,172,0.42) 0, transparent 42%),
+        radial-gradient(circle at 90% 88%, rgba(102,187,106,0.34) 0, transparent 46%),
+        radial-gradient(circle at 86% 6%,  rgba(129,212,250,0.30) 0, transparent 34%),
+        #d9ece8;
 }
 body.dark-mode main {
     background:
-        radial-gradient(circle at 12% 8%,  rgba(46,125,50,0.35) 0, transparent 42%),
-        radial-gradient(circle at 90% 88%, rgba(0,121,107,0.28) 0, transparent 46%),
-        radial-gradient(circle at 86% 6%,  rgba(130,100,10,0.20) 0, transparent 34%),
-        #101712;
+        radial-gradient(circle at 12% 8%,  rgba(0,121,107,0.36) 0, transparent 42%),
+        radial-gradient(circle at 90% 88%, rgba(46,125,50,0.28) 0, transparent 46%),
+        radial-gradient(circle at 86% 6%,  rgba(2,119,189,0.20) 0, transparent 34%),
+        #0f1716;
 }
 
 .chart-box, #compliance-gap-section, .saw-panel,
@@ -11331,11 +11427,14 @@ body.dark-mode .pj-compact #editProjectWorkStoppageFields > .pj-sp-warn { color:
 .pj-compact .modal-buttons { margin-top: 14px; }
 
 /* Position breakdown chips under the project name (ESH Personnel Monitoring) */
-.p-pos-breakdown { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 6px; }
-.p-pos-chip { display: inline-flex; align-items: center; gap: 6px; background: #fff8e1; border: none; border-radius: 12px; padding: 3px 4px 3px 10px; font-size: 0.62rem; font-weight: 600; color: #7a5c00; white-space: nowrap; letter-spacing: 0; }
-.p-pos-chip i { font-style: normal; background: #2e7d32; color: #fff; border-radius: 9px; min-width: 18px; text-align: center; padding: 1px 6px; font-weight: 700; }
-body.dark-mode .p-pos-chip { background: #4a3f19; color: #eccf78; }
-body.dark-mode .p-pos-chip i { background: #388e3c; color: #fff; }
+/* Project header, style A (text only): role counts as plain text, dot between roles, bold number. No chips, no boxes. */
+.p-pos-breakdown { display: flex; flex-wrap: wrap; gap: 2px 0; justify-content: center; margin-top: 6px; }
+.p-pos-chip { display: inline-flex; align-items: baseline; gap: 4px; background: none; border: none; border-radius: 0; padding: 0; font-size: 0.62rem; font-weight: 500; color: var(--text-secondary); white-space: nowrap; letter-spacing: 0; }
+.p-pos-chip + .p-pos-chip::before { content: "\00b7"; margin: 0 8px; color: #8a948c; font-weight: 700; }
+.p-pos-chip i { font-style: normal; background: none; color: var(--text-primary); border-radius: 0; min-width: 0; padding: 0; font-weight: 700; }
+body.dark-mode .p-pos-chip { background: none; color: var(--text-secondary); }
+body.dark-mode .p-pos-chip + .p-pos-chip::before { color: #7d8b80; }
+body.dark-mode .p-pos-chip i { background: none; color: var(--text-primary); }
 
 /* ══ AIIR / LTA modal EDIT mode: same colors and design as view mode (.lta-vw) ══
    Only .lta-ed (edit mode and new entry). Same --pv-* values as view mode: change them in both places. ══ */
@@ -11392,24 +11491,24 @@ body.dark-mode #lta-entry-modal#lta-entry-modal.lta-ed { --pv-shell:#17211a; --p
 
 /* Home — bento layout (scoped to .hm-grid, so the Safety Alerts tab is not affected) */
 .hm-grid { max-width:1320px; margin:0 auto 18px; padding:0 20px; display:grid; gap:18px; grid-template-columns:repeat(12,minmax(0,1fr)); align-items:stretch; }
-.hm-grid .saw-panel { display:flex; flex-direction:column; border-radius:20px; border-color:var(--hv-line); box-shadow:0 1px 2px rgba(20,60,30,.05), 0 8px 24px rgba(20,60,30,.06); min-width:0; }
+.hm-grid .saw-panel { display:flex; flex-direction:column; border-radius:12px; border-color:var(--hv-line); box-shadow:none; min-width:0; }
 .hm-grid .sec-head { background:transparent; border-bottom:0; padding:18px 22px 10px; }
-.hm-grid .sec-head-title { font-size:0.74rem; letter-spacing:0.12em; }
+.hm-grid .sec-head-title { font-size:0.74rem; letter-spacing:0.08em; }
 .hm-award { grid-column:1 / 8; grid-row:1 / 3; }
 .hm-alert { grid-column:8 / 13; grid-row:1 / 3; }
 .hm-wx, .hm-wx .saw-wx-stack { display:contents; }
 .hm-wx .saw-wx-stack > .saw-panel:first-child { grid-column:1 / 7; }
 .hm-wx .saw-wx-stack > .saw-panel:last-child { grid-column:7 / 13; }
-.hm-grid .saw-wx-stack .saw-weather-frame { flex:none; height:300px; min-height:300px; }
+.hm-grid .saw-wx-stack .saw-weather-frame { flex:1 1 auto; height:auto; min-height:300px; }
 .hm-grid .saw-wx-pagasa { padding:6px 22px 20px; }
-.hm-grid .saw-wx-img { max-height:240px; object-fit:contain; }
+.hm-grid .saw-wx-img { max-height:none; object-fit:contain; }
 .hm-grid .saw-weather-foot { padding:10px 22px; }
 .hm-alert .saw-alert-item { padding:12px 22px; }
 .hm-alert .saw-more { padding:12px; }
 .hm-grid .saw-empty { padding:6px 22px 22px; font-size:0.9rem; }
 /* award tile: same plain panel as the others, hero + thumbnails inside */
 .hm-award #saw-award-inner { padding:0 22px 22px; gap:16px; }
-.hm-award .saw-hero { border-radius:14px; flex:1; min-height:340px; }
+.hm-award .saw-hero { border-radius:12px; flex:1; min-height:340px; }
 .hm-award .saw-mini-grid { padding:0; }
 @media (max-width:1000px) {
     .hm-grid { grid-template-columns:1fr; padding:0 12px; }
@@ -11434,6 +11533,21 @@ body.dark-mode #lta-entry-modal#lta-entry-modal.lta-ed { --pv-shell:#17211a; --p
 #trend-chart-persistent-medical {
     margin-left: max(16px, calc((100% - 1320px) / 2)) !important;
     margin-right: max(16px, calc((100% - 1320px) / 2)) !important;
+}
+
+/* ═══ Sidebar hidden: wider content (1800px cap instead of 1320px) so the table data is not cramped ═══
+   Not applied to Home (#headlines-view, own width) and the Overall Summary tab (body[data-esh-tab="overall"], set in changeTab).
+   When the sidebar is open nothing changes (1320px). The transition matches the sidebar animation. */
+#dashboard-content,
+#personnel-view,
+#osh-requirement-view,
+#safety-alerts-view { transition: max-width 0.35s ease; }
+body:has(#main-sidebar.sidebar-collapsed):not([data-esh-tab="overall"]) :is(#dashboard-content, #personnel-view, #osh-requirement-view, #safety-alerts-view) {
+    max-width: 1800px;
+}
+body:has(#main-sidebar.sidebar-collapsed):not([data-esh-tab="overall"]) :is(#trend-chart-persistent-rates, #trend-chart-persistent-medical) {
+    margin-left: max(16px, calc((100% - 1800px) / 2)) !important;
+    margin-right: max(16px, calc((100% - 1800px) / 2)) !important;
 }
 
 /* ═══ Sidebar "Welcome back" — fading centered divider above; "Welcome back," on line 1, user name on the next line (no more cut-off "...") ═══ */
@@ -11473,9 +11587,22 @@ body.dark-mode #lta-entry-modal#lta-entry-modal.lta-ed { --pv-shell:#17211a; --p
     overflow-wrap: anywhere;
 }
 
-/* ═══ Home panels: no border lines (the glass rule near line 11095 adds the border with !important, so this must too) ═══ */
+/* ═══ Home panels: flat card (1px border, no shadow, solid background). The glass rule near line 11172 uses !important, so this must too ═══ */
 .hm-grid .saw-panel,
-body.dark-mode .hm-grid .saw-panel { border: none !important; }
+body.dark-mode .hm-grid .saw-panel {
+    border: 1px solid var(--hv-line) !important;
+    box-shadow: none !important;
+    background: var(--bg-card) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+/* Home: View all / + Award are flat (6px), View all and See more alerts are green text (--hv-brand is set to black by --ink, so the hex is explicit) */
+.hm-grid .saw-chip { border-radius: 6px; }
+.hm-grid .saw-chip:not(.fill) { border: 0; background: transparent; color: #2e7d32; font-weight: 700; padding: 4px 8px; }
+.hm-grid .saw-chip:not(.fill):hover { background: var(--hv-brand-soft); }
+.hm-alert .saw-more { color: #2e7d32; font-weight: 700; }
+body.dark-mode .hm-grid .saw-chip:not(.fill),
+body.dark-mode .hm-alert .saw-more { color: #81c784; }
 
 /* ═══ Admin / CORPORATE role banner: no border lines (!important because the banner's JS may set inline styles) ═══ */
 #global-rbac-banner,
@@ -11504,7 +11631,7 @@ body.dark-mode .hm-grid .saw-panel { border: none !important; }
 /* Home — Safety alert list has no number column */
 .hm-alert .saw-alert-item { grid-template-columns:minmax(0,1fr) auto; }
 /* Home — flat file badge on the right of each Safety alert */
-.hm-fbadge { width:34px; height:34px; border-radius:9px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:0.8rem; flex:none; }
+.hm-fbadge { width:34px; height:34px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:0.8rem; flex:none; }
 .hm-fbadge.w { background:#e8f0fb; color:#1565c0; }
 .hm-fbadge.p { background:#fdeaea; color:#c62828; font-size:0.62rem; letter-spacing:0.02em; }
 body.dark-mode .hm-fbadge.w { background:#1c2a42; color:#7fb2ff; }
@@ -11531,3 +11658,343 @@ aside.sb-anim.sb-fade > * { opacity: 0; }
 aside.sb-anim:not(.sidebar-collapsed) > .sidebar-header,
 aside.sb-anim:not(.sidebar-collapsed) > #main-nav { width: 230px; min-width: 230px; }
 aside.sb-anim #main-nav * { transition: none !important; }
+
+/* ═══ Dark mode switch: tables change in one frame (no fade during the switch) ═══
+   Rows and the Full Name cell have a 0.15s background fade for hover. During a theme switch the fade made
+   the text change first and the background later. JS adds .theme-switching for 2 frames. To undo: delete this block. */
+html.theme-switching table, html.theme-switching table * { transition: none !important; }
+
+/* ═══ Personnel project card: header, column names and rows in ONE white card (no separate strip, thin line under the header) ═══
+   To remove the thin line: change the border-bottom value to 0. To undo: delete this block. */
+.p-project-card { background: var(--bg-card); border-radius: 0; box-shadow: 0 1px 4px rgba(0,0,0,0.10); }
+html body .p-project-card > .p-proj-header,
+html body:not(.dark-mode) .p-project-card > .p-proj-header.proj-nav-bar,
+html body.dark-mode .p-project-card > .p-proj-header.proj-nav-bar { background: transparent !important; box-shadow: none !important; border-bottom: 1px solid var(--border-color) !important; }
+body.dark-mode .p-project-card { box-shadow: 0 1px 4px rgba(0,0,0,0.5); }
+/* straight edges: no rounded card corner and no rounded ends on the column-names row, so the left and right sides line up in one straight edge */
+html body .p-project-card thead th:first-child, html body .p-project-card thead th:last-child { border-radius: 0; }
+
+/* Position count strip (#p-position-summary): grouped (Corporate / Project Teams), COMPACT. One row per group: group name on the left, small tiles beside it. Tiles wrap to the next line only if the screen is narrow, so there is no sideways scroll. Click still opens the list.
+   Markup comes from updatePersonnelSummary in personnel-settings.js. To make it bigger: raise .ps-n and .ps-l font-size and the .ps-c padding. To undo: delete this block and put back the old flat-strip block. */
+#p-position-summary { display: block !important; overflow: visible !important; padding: 8px 14px 10px; }
+#p-position-summary:empty { padding: 0; }
+#p-position-summary .ps-grp { display: flex; align-items: flex-start; gap: 10px; }
+#p-position-summary .ps-grp + .ps-grp { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-color); }
+#p-position-summary .ps-gl { display: flex; flex-direction: column; flex: 0 0 96px; gap: 0; margin: 0; padding-top: 3px; font-size: 10px; font-weight: 700; letter-spacing: .05em; line-height: 1.25; text-transform: uppercase; color: var(--text-primary); }
+#p-position-summary .ps-gl i { font-style: normal; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
+#p-position-summary .ps-grid { display: flex; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; gap: 6px; }
+#p-position-summary .ps-c { display: flex; flex: 1 1 0; min-width: max-content; justify-content: center; align-items: baseline; gap: 5px; border: 1px solid var(--border-color); border-radius: 6px; padding: 4px 8px; white-space: nowrap; cursor: pointer; background: var(--bg-card); box-shadow: 0 1px 3px rgba(0,0,0,0.10), 0 1px 2px rgba(0,0,0,0.06); transition: background .15s, box-shadow .15s; }
+#p-position-summary .ps-c:hover { background: rgba(128,128,128,0.08); box-shadow: 0 2px 6px rgba(0,0,0,0.16); }
+body.dark-mode #p-position-summary .ps-c { box-shadow: 0 1px 3px rgba(0,0,0,0.45); }
+#p-position-summary .ps-n { font-size: 14px; font-weight: 700; line-height: 1.2; color: var(--text-primary); }
+#p-position-summary .ps-l { font-size: 11px; line-height: 1.2; color: var(--text-secondary); }
+
+/* Personnel search above the Registry card (search above registry card): the search row is outside the card now, so no card background and no line under it. To put it back inside the card: move the search block in index.html back under the sec-head and delete this block. */
+#personnel-view > .ix-c994d65 { background: transparent !important; border-bottom: 0 !important; padding: 4px 16px 10px !important; }
+
+/* Corporate card: same straight edges. No rounded ends on the column-names row, and the open banner has square bottom corners so it joins the table. */
+html body [id^="p-grp-body-"] thead th:first-child, html body [id^="p-grp-body-"] thead th:last-child { border-radius: 0; }
+html body [id^="p-grp-banner-"]:not(.collapsed) { border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+html body [id^="p-grp-body-"].region-content { border-radius: 0; }
+
+/* Corporate card: banner and table body share ONE solid card background and the same left/right edges (the banner was a white-to-gray gradient and the body had no background, so the page green showed through). To undo: delete this block. */
+html body .region-banner.region-corporate[id^="p-grp-banner-"]:not(.collapsed) { background: var(--bg-card) !important; margin-left: 16px; margin-right: 16px; }
+html body [id^="p-grp-body-"].region-content:not(.collapsed) { background: var(--bg-card); margin-left: 16px; margin-right: 16px; padding-top: 0; }
+
+/* ESH Personnel Monitoring: no scroll of its own. The old rule (.st-706207, line ~10404) gave #personnel-view max-height + overflow-y:auto, so the view scrolled inside the page, which already scrolls (main). Now only the page scrolls. To undo: delete this block. */
+body #personnel-view.st-706207.st-706207 { max-height: none; overflow-y: visible; }
+
+/* Overall Summary: no intro animation. Cards show clear right away (no fade/slide-in, no donut sweep). The fade made the glass cards look blurry while loading. To bring it back: delete this block. */
+#dashboard-content.os-intro .os-a,
+#dashboard-content.os-intro .project-row.os-a .circular-progress,
+body.dark-mode #dashboard-content.os-intro .project-row.os-a .circular-progress { animation: none !important; will-change: auto; }
+
+/* Search box: no green outline when it is focused (the white background already shows focus). To bring it back: delete this block. */
+.esh-search.open:focus-within { border-color: #e5e7eb; }
+body.dark-mode .esh-search.open:focus-within { border-color: #444; }
+
+/* Search box: round (circle when closed, pill when open) and no outline in any state. Soft shadow instead of a border. To undo: delete this block. */
+.esh-search, .esh-search.open, .esh-search:not(.open):hover, .esh-search.open:focus-within,
+body.dark-mode .esh-search, body.dark-mode .esh-search.open, body.dark-mode .esh-search:not(.open):hover, body.dark-mode .esh-search.open:focus-within { border: 0; border-radius: 999px; box-shadow: 0 1px 4px rgba(0,0,0,0.14); }
+.esh-search-in { padding-right: 16px !important; }
+
+/* Personnel search: wider box (the results list takes the box width) so each result fits on two lines: name + position, then project. To undo: delete this block. */
+div:has(> .esh-search > #p-filter-value) { width: 520px !important; max-width: 100% !important; }
+.esh-search.open:has(#p-filter-value) { width: 520px; max-width: 100%; }
+
+/* Overall Summary: one container per region. Project rows sit inside it with a thin hairline between rows (Option A).
+   Scoped to the #grand-stats page only. To undo: delete this block. */
+html body #dashboard-content:has(#grand-stats) .region-content.region-content:not(.collapsed) {
+    padding: 0;
+    background: var(--bg-card);
+    border: 1px solid var(--sh-line, #dde4de);
+    border-top: none;
+    border-radius: 0 0 14px 14px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    overflow: hidden;
+}
+html body #dashboard-content:has(#grand-stats) .region-content.region-content > .project-row {
+    margin: 0;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0;
+    box-shadow: none !important;
+}
+html body #dashboard-content:has(#grand-stats) .region-content.region-content > .project-row + .project-row {
+    border-top: 1px solid var(--border-color) !important;
+}
+html body.dark-mode #dashboard-content:has(#grand-stats) .region-content.region-content:not(.collapsed) {
+    border-color: #2f4034;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+/* Modal header, plain look (Option A): address without pin, one meta line "NCR · On-Going · 76% compliant".
+   Applies to Full Year Summary and the gap view (#os-project-modal). To undo: delete this block. */
+#os-project-modal #os-modal-address i { display: none !important; }
+#os-project-modal #os-modal-status::before,
+#os-project-modal #os-modal-compliance::before { content: "\00b7"; margin: 0 6px 0 -2px; color: #9aa59d; font-weight: 700; }
+
+/* Shared modal close button: plain × (same look as .modal-close). Base look is .mdl-x near the top of this file; colours follow light/dark mode. The red dot was removed Dec 2026. */
+html body .mdl-x:focus-visible { outline: 2px solid var(--fill-accent, #378ADD); outline-offset: 2px; }
+
+/* EMB modal: no icons in the title and in the field labels (Reference No., etc.). The pin in the sub line stays. To undo: delete this block. */
+.emb-modal .mdl-title :is(i, svg, img),
+.emb-modal .mdl-head > i,
+.emb-modal .emb-entry-block > div[style*="margin-bottom:6px"] > div[style*="font-size:0.6rem"] :is(i, svg, img) { display: none !important; }
+
+/* ═══ EMB + DOLE modal content, style B: small label above a full-width field. Date + Reference No. sit side by side in EMB; N/A sits on the label line in DOLE annual rows. To undo: delete this block. ═══ */
+html body .emb-modal .emb-modal-table .emb-entry-block.emb-fac-active { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 14px !important; }
+html body .emb-modal .emb-entry-block > * { grid-column: 1 / -1; }
+html body .emb-modal .emb-entry-block > div:has(> input[type="date"]),
+html body .emb-modal .emb-entry-block > div:has(> input[inputmode="numeric"]) { grid-column: auto; }
+html body .emb-modal .emb-entry-block > div[style*="margin-bottom:6px"]:not([style*="justify-content:flex-end"]) { display: block; margin: 0 !important; border: 0 !important; }
+html body .emb-modal .emb-entry-block > div[style*="margin-bottom:6px"] > div[style*="font-size:0.6rem"] { display: block; padding: 0 !important; margin: 0 0 4px !important; background: transparent !important; color: #6b7770 !important; font-size: 0.7rem !important; font-weight: 400 !important; }
+html body .emb-modal .emb-modal-table.emb-modal-table .emb-entry-block input[type="text"],
+html body .emb-modal .emb-modal-table.emb-modal-table .emb-entry-block input[type="date"] { box-sizing: border-box; width: 100% !important; min-width: 0 !important; max-width: none !important; text-align: left !important; height: 30px; margin: 0 !important; padding: 0 10px !important; }
+html body.dark-mode .emb-modal .emb-entry-block > div[style*="margin-bottom:6px"] > div[style*="font-size:0.6rem"] { color: #9fb0a5 !important; }
+
+html body .dole-modal .dole-modal-table,
+html body .dole-modal .dole-modal-table tbody { display: block; width: 100% !important; }
+html body .dole-modal .dole-modal-table tbody > tr { display: block; position: relative; padding: 10px 14px; border-bottom: 1px solid #e8ebe9 !important; }
+html body .dole-modal .dole-modal-table tbody > tr:last-child { border-bottom: 0 !important; }
+html body .dole-modal .dole-modal-table td { display: block; padding: 0 !important; border: 0 !important; width: auto !important; }
+html body .dole-modal .dole-modal-table td.dole-col-off { display: none !important; }
+html body .dole-modal .dole-modal-table.dole-modal-table td:first-child { width: auto !important; min-width: 0 !important; max-width: none !important; white-space: normal !important; background: transparent !important; color: #6b7770 !important; font-size: 0.7rem !important; font-weight: 400 !important; padding: 0 0 4px !important; }
+html body .dole-modal .dole-modal-table td:first-child span { font-size: 0.66rem !important; }
+html body .dole-modal .dole-modal-table td:not(:first-child) > div { position: static !important; display: block !important; }
+html body .dole-modal .dole-modal-table td:not(:first-child) > div > span[style*="position:absolute"] { position: static !important; transform: none !important; }
+html body .dole-modal .dole-modal-table td:not(:first-child) label { position: absolute !important; top: 10px; right: 14px; width: auto !important; }
+html body .dole-modal .dole-modal-table tbody > tr:has(td:not(:first-child) label) td:first-child { padding-right: 70px !important; }
+html body .dole-modal .dole-modal-table td:not(:first-child) input[type="date"] { text-align: left !important; display: block !important; box-sizing: border-box !important; width: 100% !important; min-width: 100% !important; max-width: none !important; flex: 1 1 auto !important; height: 30px !important; margin: 0 !important; }
+/* Style B: compact field boxes. DOLE date fits the date (150px, 28px tall); EMB date/Ref stay in the 2-column row. To undo: delete this block. */
+html body .dole-modal .dole-modal-table td:not(:first-child) input[type="date"] { width: 150px !important; min-width: 150px !important; max-width: 150px !important; flex: 0 0 150px !important; height: 28px !important; padding: 0 8px !important; }
+html body .emb-modal .emb-modal-table.emb-modal-table .emb-entry-block input[type="text"],
+html body .emb-modal .emb-modal-table.emb-modal-table .emb-entry-block input[type="date"] { height: 28px !important; }
+html body.dark-mode .dole-modal .dole-modal-table.dole-modal-table td:first-child { background: transparent !important; color: #9fb0a5 !important; }
+html body .dole-modal .dole-modal-table.dole-modal-table tbody > tr > td { background: transparent !important; }
+html body.dark-mode .dole-modal .dole-modal-table tbody > tr { border-bottom-color: #2f4034 !important; }
+/* Statistics Rate Trends: LTIR and TRIR big number follows the target status. Red = over target, green = within target. Severity Rate has no target, so it stays black. */
+body:not(.dark-mode) #trend-chart-persistent-rates [id^="rateMiniVal_"][data-rate-status="over"] { color: #b91c1c !important; }
+body:not(.dark-mode) #trend-chart-persistent-rates [id^="rateMiniVal_"][data-rate-status="ok"]   { color: #15803d !important; }
+body.dark-mode #trend-chart-persistent-rates [id^="rateMiniVal_"][data-rate-status="over"] { color: #ff8a80 !important; }
+body.dark-mode #trend-chart-persistent-rates [id^="rateMiniVal_"][data-rate-status="ok"]   { color: #81c784 !important; }
+
+/* ═══ LTA modal polish (Dec 2026) ═══ */
+/* 1) Active tab: clear 2px green underline. Drawn inside the tab (inset shadow) so the tab bar's overflow cannot clip it. */
+#lta-entry-modal#lta-entry-modal.lta-vw .lta-tab.on, #lta-entry-modal#lta-entry-modal.lta-vw .lta-tab.on:hover,
+#lta-entry-modal#lta-entry-modal.lta-ed .lta-tab.on, #lta-entry-modal#lta-entry-modal.lta-ed .lta-tab.on:hover { border-bottom-color: transparent; box-shadow: inset 0 -2px 0 var(--lm-accent); font-weight: 700; }
+
+/* 2) Contributing Factors (edit mode): labels use the same neutral style as view mode. No colour per category. */
+/* Dropdown preview: first item + "+N" pill; the full list is in the tooltip. */
+.lta-cb-preview-fac { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.lta-cb-preview-fac .lta-cb-first { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lta-cb-preview-fac .lta-cb-more { flex: 0 0 auto; padding: 0 7px; border-radius: 999px; background: var(--lm-badge-bg, #f3f4f6); color: var(--lm-badge-fg, #374151); font-size: 0.68rem; font-weight: 700; line-height: 1.6; }
+body.dark-mode .lta-cb-preview-fac .lta-cb-more { background: #2b2f2c; color: #c5d3ca; }
+
+/* 3) Follow-up tab: group heading (1st / 2nd / 3rd Follow-up) is stronger than the field labels under it. */
+#lta-entry-modal#lta-entry-modal .lta-tab-pane .lta-field.lta-fu-group > label { font-size: 0.8rem !important; font-weight: 800 !important; letter-spacing: 0.04em; color: var(--lm-title, #111827) !important; padding-bottom: 4px; margin-bottom: 2px; border-bottom: 1px solid var(--lm-line, #e5e7eb); }
+body.dark-mode #lta-entry-modal#lta-entry-modal .lta-tab-pane .lta-field.lta-fu-group > label { color: var(--lm-title, #e6efe8) !important; }
+#lta-entry-modal#lta-entry-modal .lta-tab-pane .lta-field > span.lta-fu-sub { display: block; margin: 12px 0 4px; font-size: 0.66rem !important; font-weight: 600 !important; color: var(--lm-muted, #5f6672) !important; }
+
+/* ═══ Incident and Accident Registry list: one line per entry, thin dividers, dot + word for status ═══
+   Open = amber, Ongoing = blue, Closed = green. Red is used only for days charged above 0.
+   To undo: delete this block and restore the old row code in aiir-lta.js. */
+.lta-sum-line { padding:10px 14px 8px; font-size:0.75rem; color:#5f6b62; }
+.lta-sum-line b { color:var(--text-primary); font-weight:700; }
+.lta-row-item { display:flex; align-items:center; gap:12px; padding:9px 14px; border-bottom:1px solid var(--border-color); background:var(--bg-card); font-size:0.75rem; cursor:pointer; transition:background 0.15s; }
+.lta-row-item:hover { background:var(--hover-bg,#f5f9f5); }
+.lr-id { flex:none; min-width:104px; font-weight:700; color:var(--text-primary); white-space:nowrap; }
+.lr-dt { flex:none; min-width:78px; color:#5f6b62; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.lr-who { flex:1; min-width:0; color:#5f6b62; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.lr-none { font-weight:400; color:#5f6b62; }
+.lr-dy { flex:none; min-width:92px; text-align:right; font-weight:700; white-space:nowrap; }
+.lr-dy.bad { color:#c62828; }
+.lr-dy.z { font-weight:400; color:#5f6b62; }
+.lr-st { flex:none; display:inline-flex; align-items:center; gap:6px; min-width:74px; font-weight:600; white-space:nowrap; }
+.lr-st i { width:8px; height:8px; border-radius:50%; background:currentColor; }
+.lr-st.open { color:#8f5400; }
+.lr-st.ongoing { color:#1565c0; }
+.lr-st.closed { color:#2e7d32; }
+.lr-act { flex:none; display:flex; gap:6px; }
+.lr-btn { border-radius:5px; padding:3px 8px; font-size:0.62rem; cursor:pointer; }
+.lr-edit { background:#e3f2fd; color:#1565c0; border:1px solid #90caf9; font-weight:700; }
+.lr-del { background:transparent; color:#ef5350; border:1px solid #ef5350; }
+body.dark-mode .lta-sum-line, body.dark-mode .lr-dt, body.dark-mode .lr-who, body.dark-mode .lr-none, body.dark-mode .lr-dy.z { color:#a9bcb0; }
+body.dark-mode .lr-dy.bad { color:#ff8a80; }
+body.dark-mode .lr-st.open { color:#ffb74d; }
+body.dark-mode .lr-st.ongoing { color:#64b5f6; }
+body.dark-mode .lr-st.closed { color:#81c784; }
+@media (max-width:640px) { .lta-row-item { flex-wrap:wrap; row-gap:4px; } .lr-who { order:5; flex-basis:100%; } }
+
+/* ── ESH NOV Monitoring: one column grid for the Overall table and every region table ──
+   Fixed layout + fixed widths for the first, Previous and status columns; the 12 months share what is left equally. */
+.nov-monitoring-table.nov-kpm { table-layout: fixed; min-width: 1200px; }
+.nov-monitoring-table.nov-kpm thead th.h-prev { width: 88px !important; }
+.nov-monitoring-table.nov-kpm thead th:is(.h-open, .h-pend, .h-closed, .h-total) { width: 78px !important; }
+/* Open / Pending / Closed keep their tint only when there is a value */
+body .nov-monitoring-table.nov-kpm tbody td.summary-col.nm-empty { background: var(--tbl-body-bg, #fff); }
+/* empty or locked input = dash; editable empty input = nothing */
+.nov-monitoring-table.nov-kpm input::placeholder { color: transparent; -webkit-text-fill-color: transparent; opacity: 1; }
+.nov-monitoring-table.nov-kpm input:disabled::placeholder { color: var(--tbl-mute, #9ca3af); -webkit-text-fill-color: var(--tbl-mute, #9ca3af); opacity: 1; }
+/* dash in the total rows (month not finished yet) */
+html body:not(#_a):not(#_b):not(#_c):not(#_d) .nov-monitoring-table.nov-kpm tbody td.nm-dash { color: var(--tbl-mute, #9ca3af) !important; font-weight: 400; }
+/* Regional Total: white text on the dark green row (the green-text rule above was turning it dark) */
+html body:not(#_a):not(#_b):not(#_c):not(#_d) .nov-monitoring-table.nov-kpm tbody tr.regional-total td { color: #fff !important; }
+html body:not(#_a):not(#_b):not(#_c):not(#_d) .nov-monitoring-table.nov-kpm tbody tr.regional-total td.nm-dash { color: rgba(255,255,255,.55) !important; }
+html body:not(#_a):not(#_b):not(#_c):not(#_d) .nov-monitoring-table.nov-kpm tbody tr.regional-total td.project-name, html body:not(#_a):not(#_b):not(#_c):not(#_d) .nov-monitoring-table.nov-kpm tbody tr.regional-total td.project-name .pn { color: #fff !important; -webkit-text-fill-color: #fff !important; }
+
+/* ESH NOV Monitoring: the page title is already in the top bar, so the bar keeps only the subtitle and the total pill */
+.nov-kpm-wrap .rpt-bar h2 { display: none; }
+/* First column (project / type name) is white, not green, in the Audit, CSHP, DOLE, DOE Permit and Environmental Permits tables.
+   Rows with a missing value (red fill) and the hover highlight keep their own color. */
+html body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) table.got-tbl:is(.hl-tbl, .permits-tbl) tbody tr:not(.dp-gap):not(:hover) td:first-child:not([style*="#ffcdd2" i]) { background: var(--tbl-body-bg) !important; }
+/* OSH / ENVI Regulatory Issued NOV: the page title is already in the top bar. The banner keeps the icon, the red/orange legend and the stat tiles. */
+.esh-ban-t { display: none; }
+.esh-ban-s { font-size: .76rem; margin-top: 0; }
+/* Environmental Monitoring: Overall Summary first column (Region) is white, not green */
+.env-sum-kpm table { --tbl-first-bg: var(--tbl-body-bg); }
+/* Environmental Monitoring header tabs: names only, no icons, on every tab (active or not) */
+.env-one .ix-db884ea button > :not(.env-tab-lbl) { display: none !important; }
+.env-one .ix-db884ea button .env-tab-lbl,
+.env-one .ix-db884ea button.env-tab-on .env-tab-lbl { display: inline !important; margin-left: 0 !important; }
+
+/* ── Project row (Overall Summary): lighter name, muted address and date labels, aligned date columns ── */
+html body .project-row .project-name { font-weight: 600; }
+html body.dark-mode .project-row .project-name { font-weight: 600; }
+html body:not(.dark-mode) .project-row .project-meta { color: var(--text-secondary); font-weight: 400; }
+html body .project-row .project-dates .date-label { width: 64px; white-space: nowrap; font-weight: 400; color: var(--text-secondary); }
+html body .project-row .project-dates { color: var(--text-primary); }
+
+/* ── Overall Summary project rows: full-width divider (#c3cfc6) between rows ──
+   Replaces the faint 1px border. Last row, and a row with its table right under it, get no divider.
+   Change the line color here. To undo: delete this block. */
+html body #dashboard-content:has(#grand-stats) .region-content > .project-row { border: 0 !important; }
+#dashboard-content:has(#grand-stats) .region-content > .project-row:not(:last-child):not(:has(+ .table-container))::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: #c3cfc6; pointer-events: none;
+}
+body.dark-mode #dashboard-content:has(#grand-stats) .region-content > .project-row:not(:last-child):not(:has(+ .table-container))::after { background: #3d5042; }
+
+/* ── Project row dates: fixed 2-column block so "Started" starts at the same x in every row (even without Resume / Stoppage),
+   and the status stays aligned and has space from the last date. To undo: delete this block. */
+html body .project-row .project-dates { grid-template-columns: 156px 156px; column-gap: 12px; flex: none; margin-right: 8px; }
+
+/* ── Overall Summary: Corporate and Plant Operations have a light banner, so the first project row gets a top line (same color as the row dividers). To undo: delete this block. */
+#dashboard-content:has(#grand-stats) :is(.region-banner.region-corporate, .region-banner.region-plant-operations) + .region-content > .project-row:first-child::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: #c3cfc6; pointer-events: none;
+}
+body.dark-mode #dashboard-content:has(#grand-stats) :is(.region-banner.region-corporate, .region-banner.region-plant-operations) + .region-content > .project-row:first-child::before { background: #3d5042; }
+
+/* ── Overall Summary project rows: remove the old inset line (project-bar shadow) so only the 1px divider shows. To undo: delete this block. */
+html body:not(.dark-mode) #dashboard-content:has(#grand-stats) :is(.region-content, [id*="region-content-"]) > .project-row,
+html body.dark-mode #dashboard-content:has(#grand-stats) :is(.region-content, [id*="region-content-"]) > .project-row { box-shadow: none !important; }
+
+/* ── Project row status: fixed width (right aligned) so the dates block does not shift when the status text is shorter or longer
+   (On-Going vs Finished vs Work Stoppage). To undo: delete this block. */
+html body .project-row .status-badge { min-width: 100px; text-align: right; box-sizing: border-box; }
+
+/* ── Notification dropdown: fixed width. It no longer resizes when a group is opened; long text wraps to the next line. To undo: delete this block. */
+html body #notification-dropdown { width: 480px; min-width: 0; max-width: calc(100vw - 24px); box-sizing: border-box; }
+html body #notification-dropdown .notification-group span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+html body #notification-dropdown .notif-text { white-space: normal; overflow-wrap: anywhere; }
+
+/* ── Team Registry position strip (#p-position-summary): neumorphic tiles (soft raised look). The strip gets a tinted background because the effect needs it.
+   Colors: --nm-bg (surface), --nm-dark / --nm-light (the two shadows). To undo: delete this block. */
+#p-position-summary { --nm-bg: #e6ece7; --nm-dark: #c2cac4; --nm-light: #ffffff; background: var(--nm-bg) !important; padding: 12px 16px 14px; }
+body.dark-mode #p-position-summary { --nm-bg: #232b25; --nm-dark: #181d1a; --nm-light: #2e3830; }
+#p-position-summary .ps-grid { gap: 12px; }
+#p-position-summary .ps-grp + .ps-grp { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--nm-dark); }
+html body #p-position-summary .ps-c { background: var(--nm-bg); border: 0; border-radius: 12px; padding: 7px 14px; box-shadow: 5px 5px 10px var(--nm-dark), -5px -5px 10px var(--nm-light); transition: box-shadow .15s; }
+html body #p-position-summary .ps-c:hover { background: var(--nm-bg); box-shadow: 3px 3px 6px var(--nm-dark), -3px -3px 6px var(--nm-light); }
+html body #p-position-summary .ps-c:active { box-shadow: inset 3px 3px 6px var(--nm-dark), inset -3px -3px 6px var(--nm-light); }
+html body #p-position-summary .ps-n { font-size: 15px; }
+
+/* ── Team Registry strip: one line per group (no wrapping). Padding and gaps shrink with the screen width; if it is still too narrow the row scrolls sideways. To undo: delete this block. */
+html body #p-position-summary .ps-grid { flex-wrap: nowrap; gap: clamp(6px, 0.6vw, 12px); overflow-x: auto; padding: 6px 8px 12px; margin: -6px -8px -12px; scrollbar-width: thin; }
+html body #p-position-summary .ps-c { flex: 1 1 auto; min-width: max-content; padding: 7px clamp(8px, 0.8vw, 14px); }
+
+/* ── Team Registry tiles: smaller, tighter shadows (the 5px / 10px shadows looked like a glow on small tiles). To undo: delete this block. */
+#p-position-summary { --nm-dark: #b8c2bb; --nm-light: rgba(255,255,255,0.75); }
+body.dark-mode #p-position-summary { --nm-dark: #181d1a; --nm-light: rgba(255,255,255,0.06); }
+html body #p-position-summary .ps-c { box-shadow: 3px 3px 5px var(--nm-dark), -2px -2px 4px var(--nm-light); }
+html body #p-position-summary .ps-c:hover { box-shadow: 2px 2px 3px var(--nm-dark), -1px -1px 3px var(--nm-light); }
+html body #p-position-summary .ps-c:active { box-shadow: inset 2px 2px 4px var(--nm-dark), inset -2px -2px 4px var(--nm-light); }
+
+
+/* ===== Monthly Compliance Gap Analysis: neomorph (option A) =====
+   I-paste sa pinakadulo ng styles.css (dapat nasa huli para manalo sa glass rules).
+   Para i-undo: burahin ang buong block na ito. */
+#compliance-gap-section {
+    --ng-base: #e3ebe6; --ng-light: #ffffff; --ng-dark: #b4c2b9;
+}
+body.dark-mode #compliance-gap-section {
+    --ng-base: #1b251e; --ng-light: #27352c; --ng-dark: #0f160f;
+}
+
+/* panel: solid, walang glass at walang border */
+html body #compliance-gap-section {
+    background: var(--ng-base) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 18px;
+}
+html body #compliance-gap-section .cga-head {
+    background: transparent;
+    border-bottom: none;
+    padding: 10px 18px 4px;
+}
+html body #compliance-gap-section .cga-legend { padding: 4px 18px 0; }
+html body #compliance-gap-section .cga-grid {
+    gap: 16px;
+    padding: 12px 18px 20px;   /* may space para hindi maputol ang anino */
+}
+
+/* month chip: nakaangat */
+html body #compliance-gap-section .cga-month {
+    background: var(--ng-base);
+    padding: 3px 8px;
+    box-shadow: 4px 4px 8px var(--ng-dark), -4px -4px 8px var(--ng-light);
+}
+html body #compliance-gap-section .cga-nav:hover { background: transparent; }
+html body #compliance-gap-section .cga-nav:not(.is-off):active {
+    box-shadow: inset 2px 2px 4px var(--ng-dark), inset -2px -2px 4px var(--ng-light);
+}
+
+/* cards: nakaangat */
+html body #compliance-gap-section .cga-card {
+    background: var(--ng-base);
+    border: none;
+    border-radius: 14px;
+    padding: 10px 14px;
+    filter: none;
+    box-shadow: 7px 7px 14px var(--ng-dark), -7px -7px 14px var(--ng-light) !important;
+    transition: box-shadow 0.15s;
+}
+html body #compliance-gap-section .cga-card:hover {
+    filter: none;
+    box-shadow: 4px 4px 8px var(--ng-dark), -4px -4px 8px var(--ng-light) !important;
+}
+html body #compliance-gap-section .cga-card:active {
+    box-shadow: inset 4px 4px 8px var(--ng-dark), inset -4px -4px 8px var(--ng-light) !important;
+}

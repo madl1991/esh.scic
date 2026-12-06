@@ -945,13 +945,16 @@ function renderOsh2() {
                 || (_oshUserInfo.role === 'corp_nurse')
             );
 
+            // Tooltip order: highest position level first (SO IV, SO III / ESH Head, SO II, SO I); same level keeps the list order
+            const _lvl = n => ({ safetyOfficerSO4: 0, safetyOfficerSO3: 1, safetyOfficerSO2: 2, safetyOfficerSO1: 3 })[n.cat] ?? 9;
+
             function makeCell(cat, reqCount, actCount, label) {
                 const CAT_NAMES = { firstAider:'First aider', safetyOfficer:'Safety officer', ohNurse:'OH nurse', ohDentist:'OH dentist', ohPhysician:'OH physician' };
                 const catName = CAT_NAMES[cat] || cat;
                 if (reqCount === 0) {
                     const _nrPeople = actual.names.filter(n => n.cat === cat);
-                    const _nrTitle = _nrPeople.length ? ' title="' + _nrPeople.map(n => n.name + ' (' + n.pos + ')').join('\n').replace(/"/g, '&quot;') + '"' : ' title="' + catName + ': not required"';
-                    return `<td class="osh2-c nr"${_nrTitle}>\u2014</td>`;
+                    const _nrTitle = _nrPeople.length ? ' title="' + _nrPeople.slice().sort((x, y) => _lvl(x) - _lvl(y)).map((n, i) => (i + 1) + '. ' + n.name + ' (' + n.pos + ')').join('\n').replace(/"/g, '&quot;') + '"' : ' title="' + catName + ': not required"';
+                    return `<td class="osh2-c nr" data-tip-nowrap${_nrTitle}>\u2014</td>`;
                 }
 
                 // Safety officer: SO4 sub-requirement (ESH Head/Supt are SO3 only)
@@ -964,12 +967,12 @@ function renderOsh2() {
                     ? actual.names.filter(n => SO_CATS.includes(n.cat))
                     : actual.names.filter(n => n.cat === cat);
                 const namesTooltip = peopleInCat.length
-                    ? peopleInCat.map(n => n.name + ' (' + n.pos + ')').join('\n')
+                    ? peopleInCat.slice().sort((x, y) => _lvl(x) - _lvl(y)).map((n, i) => (i + 1) + '. ' + n.name + ' (' + n.pos + ')').join('\n')
                     : 'None assigned';
-                const so4Warning = so4Missing ? '\nNo Safety Officer IV assigned' : '';
+                const so4Warning = '';
                 const note = so4Missing ? 'Missing: SO4' : (label || '');
 
-                return `<td class="osh2-c ${kind}" title="${catName}: ${namesTooltip}${so4Warning}">
+                return `<td class="osh2-c ${kind}" data-tip-nowrap title="${namesTooltip}${so4Warning}">
                     <span class="osh2-cv">${actCount}/${reqCount}</span>${note ? `<span class="osh2-cs">${note}</span>` : ''}
                 </td>`;
             }

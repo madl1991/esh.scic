@@ -607,7 +607,7 @@ window.DOLE_LOGO = 'images/dole-logo.png';
 })();
 function _mdlHtml(o) {
     // Shared modal frame. Content (o.body) is passed as-is.
-    // o: { id, icon, title, sub, chips[], width, closeJs, body, foot }
+    // o: { id, icon, title, sub, chips[], width, cls, closeJs, body, foot }  (cls = optional extra class on the frame, e.g. 'mdl-glass')
     var w = (typeof o.width === 'number' || o.width == null) ? ((o.width || 520) + 'px') : o.width;
     var closeJs = o.closeJs || ("eshCloseModal('" + (o.id || '') + "')");
     var chips = (o.chips && o.chips.length)
@@ -618,7 +618,7 @@ function _mdlHtml(o) {
         ? '<div class="mdl-titles"><span class="mdl-title">' + o.title + '</span>' + sub + chips + '</div>'
         : '<span class="mdl-title">' + o.title + '</span>';
     var foot = (o.foot == null ? '' : String(o.foot)).trim();
-    return '<div class="mdl" style="max-width:' + w + ';">'
+    return '<div class="mdl' + (o.cls ? ' ' + o.cls : '') + '" style="max-width:' + w + ';">'
         + '<div class="mdl-head' + (hasExtra ? ' top' : '') + '">' + (o.iconImg ? '<img src="' + o.iconImg + '" alt="" style="width:30px;height:auto;max-height:30px;object-fit:contain;flex-shrink:0;margin-right:10px;">' : (o.noIcon ? '' : '<i class="fas ' + (o.icon || 'fa-circle-info') + ' mdl-ic"></i>')) + titleBlock
         + '<button class="mdl-x" onclick="' + closeJs + '" title="Close" aria-label="Close">&times;</button></div>'
         + '<div class="mdl-body' + (o.bodyFlex ? ' flex' : '') + '">' + o.body + '</div>'
@@ -815,21 +815,27 @@ function safetyViewAwardDetail(id) {
     const photos = Array.isArray(aw.photos) && aw.photos.length ? aw.photos : [null];
     const modal = document.createElement('div');
     modal.id = 'safety-detail-modal-overlay';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;';
+    const _awEsc = function(s){ return String(s == null ? "" : s).replace(/</g,"&lt;"); };
+    const _awRows = [["Scope", aw.project ? _awEsc(aw.project) : "Company-wide"], ["Date", _awEsc(aw.date)], ["Awarded by", _awEsc(aw.awardingBody)]]
+        .filter(function(r){ return r[1]; })
+        .map(function(r){ return "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("");
     const _awBody = `
-        ${photos[0] ? `<img src="${photos[0]}" onclick="safetyOpenLightbox('${photos[0]}')" style="width:100%;max-height:320px;object-fit:cover;object-position:${aw.photoPosition||'center'};display:block;cursor:zoom-in;">` : ''}
-        ${photos.length > 1 ? `<div style="display:flex;gap:6px;padding:10px 18px 0;flex-wrap:wrap;">${photos.map(function(u){return `<img src="${u}" onclick="safetyOpenLightbox('${u}')" style="width:52px;height:52px;object-fit:cover;border-radius:6px;cursor:zoom-in;">`;}).join('')}</div>` : ''}
-        <div style="padding:16px 18px;">
-            <div style="font-size:0.65rem;font-weight:800;color:#6b7770;letter-spacing:0.4px;">${(aw.awardTitle||'ESH AWARD AND RECOGNITION').toUpperCase()}</div>
-            <div style="font-size:1.15rem;font-weight:800;color:#1b5e20;margin:2px 0;">${(aw.awardeeName||'').replace(/</g,'&lt;')}</div>
-            <div style="font-size:0.72rem;color:#6b7770;">${aw.project ? aw.project.replace(/</g,'&lt;') : 'Company-wide'} · ${aw.date || ''}${aw.awardingBody ? ' · Awarded by ' + aw.awardingBody.replace(/</g,'&lt;') : ''}</div>
-            ${aw.description ? `<div style="font-size:0.8rem;color:#333;margin-top:10px;white-space:pre-wrap;">${aw.description.replace(/</g,'&lt;')}</div>` : ''}
+        <div class="aw-hero">
+            ${photos[0] ? `<img class="aw-hero-img" src="${photos[0]}" onclick="safetyOpenLightbox('${photos[0]}')" style="object-position:${aw.photoPosition||'center'};">` : ''}
+            <div class="aw-hero-txt">
+                <div class="aw-kicker">${_awEsc(aw.awardTitle||'ESH award and recognition')}</div>
+                <div class="aw-hero-title">${_awEsc(aw.awardeeName)}</div>
+            </div>
+        </div>
+        ${photos.length > 1 ? `<div class="aw-thumbs">${photos.map(function(u){return `<img src="${u}" onclick="safetyOpenLightbox('${u}')">`;}).join('')}</div>` : ''}
+        <div class="aw-info">
+            ${_awRows ? `<dl class="aw-meta">${_awRows}</dl>` : ''}
+            ${aw.description ? `<div class="aw-desc">${_awEsc(aw.description)}</div>` : ''}
         </div>`;
     const _awFoot = canManage ? `
         <button class="mdl-btn danger" onclick="deleteSafetyAward('${aw.id}');safetyCloseOverlay('safety-detail-modal-overlay');">Delete</button>
         <button class="mdl-btn primary" onclick="safetyCloseOverlay('safety-detail-modal-overlay');safetyEditAwardForm('${aw.id}');">Edit</button>` : '';
-    modal.innerHTML = _mdlHtml({ icon:'fa-award', title:'ESH award and recognition', width:560, closeJs:"safetyCloseOverlay('safety-detail-modal-overlay')", body:_awBody, foot:_awFoot });
-    document.body.appendChild(modal);
+    window.eshMountModal(modal, { noIcon:true, cls:'mdl-glass', title:'ESH award and recognition', width:560, closeJs:"safetyCloseOverlay('safety-detail-modal-overlay')", body:_awBody, foot:_awFoot }, '9999');
 }
 window.safetyViewAwardDetail = safetyViewAwardDetail;
 
@@ -2199,10 +2205,12 @@ function _renderRatesMini(datasets) {
     const dark = !!(state && state.darkMode);
     const gridC = dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
     const tickC = dark ? '#9aa8a0' : '#000';
+    // Neutral line colour for all three charts. Red/green is used only on the big number (data-rate-status), not on the line.
+    const lineC = dark ? '#cbd5e1' : '#334155';
     const defs = [
-        { key: 'ltir', ds: 0, color: '#1b5e20', target: 0.50 },
-        { key: 'trir', ds: 1, color: '#1565c0', target: 1.25 },
-        { key: 'sev',  ds: 2, color: '#b71c1c', target: null }
+        { key: 'ltir', ds: 0, color: lineC, target: 0.50 },
+        { key: 'trir', ds: 1, color: lineC, target: 1.25 },
+        { key: 'sev',  ds: 2, color: lineC, target: null }
     ];
     const fmt = (v, ref) => (v === null || v === undefined) ? '–' : Number(v).toLocaleString(undefined, (ref === undefined ? v : ref) >= 100 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     defs.forEach(d => {
@@ -2215,6 +2223,11 @@ function _renderRatesMini(datasets) {
         const st = _rateIntro[d.key] || (_rateIntro[d.key] = { done: !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches), started: false, p: 0 });
         st.target = last < 0 ? null : data[last];
         if (valEl) valEl.textContent = last < 0 ? '–' : (st.done ? fmt(data[last]) : fmt(data[last] * st.p, data[last]));
+        // Big number colour follows the target status (see styles.css, data-rate-status). No target or no data: no status, stays black.
+        if (valEl) {
+            if (last < 0 || d.target === null) valEl.removeAttribute('data-rate-status');
+            else valEl.setAttribute('data-rate-status', data[last] <= d.target ? 'ok' : 'over');
+        }
         if (subEl) {
             if (last < 0) subEl.textContent = 'No data';
             else if (d.target === null) subEl.textContent = 'Peak: ' + fmt(data[peak]) + ' in ' + months[peak] + ' · latest: ' + months[last];
@@ -2229,6 +2242,9 @@ function _renderRatesMini(datasets) {
         const cv0 = inst && inst.canvas;
         if (inst) {
             inst.data.datasets[0].data = data;
+            inst.data.datasets[0].borderColor = d.color;
+            inst.data.datasets[0].backgroundColor = d.color + '22';
+            inst.data.datasets[0].pointBackgroundColor = d.color;
             if (tgtData) inst.data.datasets[1].data = tgtData;
             inst.options.scales.y.grid.color = gridC;
             inst.options.scales.y.ticks.color = tickC;

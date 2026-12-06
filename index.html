@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ESH COMPLIANCE DASHBOARD - SCIC</title>
     <link rel="icon" type="image/png" href="images/footer-shield.png">
-<link rel="stylesheet" href="styles.css?v=65">
+<link rel="stylesheet" href="styles.css?v=99">
     <!-- OPTIMIZED: consolidated font load — only weights actually used, preconnect for speed -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -50,7 +50,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword, sendPasswordResetEmail, setPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, getDocs, deleteDoc, collection, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, getDocs, deleteDoc, collection, onSnapshot, updateDoc, runTransaction } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
         import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-analytics.js";
         import { getDatabase, ref as dbRef, set, get, push, update, onValue, onDisconnect, serverTimestamp, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
@@ -101,6 +101,7 @@
             deleteDoc,
             collection,
             updateDoc,
+            runTransaction,
             onSnapshot,
             dbRef,
             set,
@@ -231,7 +232,7 @@
                     </div>
 
                     <div class="login-footer">
-                        &copy; 2026 Environmental Safety &amp; Health Department<br>
+                        &copy; <span id="login-copyright-year">2026</span><script>document.getElementById('login-copyright-year').textContent = new Date().getFullYear();</script> Environmental Safety &amp; Health Department<br>
                         <img class="login-company-logo" src="images/scic-logo.png" alt="Sta. Clara International Corporation">
                     </div>
 
@@ -377,24 +378,27 @@
     </div>
 
     
-    <div id="positionListModal" class="modal" style="display:none;">
-        <div class="modal-content pl-modal">
-            <div class="pm-head">
-                <div class="modal-icon"><i class="fas fa-users"></i></div>
-                <div class="pm-titles">
-                    <div class="modal-header"><span id="positionListTitle"></span></div>
-                    <div class="modal-subtitle" id="positionListSubtitle"></div>
+    <div id="positionListModal" class="modal" style="display:none;z-index:9998;">
+        <div class="mdl pl-modal">
+            <div class="pl-top">
+                <div class="pl-titles">
+                    <div class="pl-name-head" id="positionListTitle"></div>
+                    <div class="pl-sub" id="positionListSubtitle"></div>
                 </div>
-                <button class="modal-close" onclick="closePositionListModal()">&times;</button>
+                <input type="text" id="positionListSearch" class="pl-search" placeholder="Search in this list..." oninput="filterPositionList(this.value)">
+                <button class="mdl-x" onclick="closePositionListModal()" title="Close" aria-label="Close">&times;</button>
             </div>
-            <input type="text" id="positionListSearch" class="pl-search" placeholder="Search in this list..." oninput="filterPositionList(this.value)">
-            <div class="pl-table-wrap">
-                <table class="pl-table">
-                    <thead>
-                        <tr><th>#</th><th>Name</th><th>Project / Assignment</th><th>Gender</th></tr>
-                    </thead>
-                    <tbody id="positionListBody"></tbody>
-                </table>
+            <div class="pl-body">
+                <div class="pl-inner">
+                    <div class="pl-table-wrap">
+                        <table class="pl-table">
+                            <thead>
+                                <tr><th>#</th><th>Name</th><th>Project / Assignment</th><th>Gender</th></tr>
+                            </thead>
+                            <tbody id="positionListBody"></tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -1086,15 +1090,7 @@
 
 
 <div id="personnel-view" class="hidden st-706207">
-    <div style="border-radius: 10px; border:none;box-shadow:0 2px 8px rgba(0,0,0,0.06); margin: 0 16px 0;">
-
-        
-        <div class="sec-head" style="border-radius:10px 10px 0 0;">
-            <div class="sec-head-title">Environment, Safety &amp; Health Team Registry</div>
-            <div id="p-summary-badges" class="sec-head-badges"></div>
-        </div>
-
-        
+    <!-- Personnel search: sits above the Registry card (outside it). Look is set in styles.css (search above registry card). -->
         <div class="ix-c994d65">
             <div class="ix-8c734b2" style="flex:0 1 auto !important;min-width:0 !important;">
                 <div class="ix-950edb4" style="flex:0 0 auto !important;width:300px;max-width:100%;">
@@ -1114,8 +1110,18 @@
             </div>
         </div>
 
+    <div style="border-radius: 10px; border:none;box-shadow:0 2px 8px rgba(0,0,0,0.06); margin: 0 16px 0;">
+
         
-        <div id="p-position-summary" style="display:flex;overflow-x:auto;background:var(--bg-card);border-radius:0 0 10px 10px;-webkit-overflow-scrolling:touch;"></div>
+        <div class="sec-head" style="border-radius:10px 10px 0 0;">
+            <div class="sec-head-title">Environment, Safety &amp; Health Team Registry</div>
+            <div id="p-summary-badges" class="sec-head-badges"></div>
+        </div>
+
+        
+
+        
+        <div id="p-position-summary" style="background:var(--bg-card);border-radius:0 0 10px 10px;"></div>
     </div>
 
     
@@ -1877,7 +1883,6 @@
             'incident-tabulation',
             'data-session',
             'reports-doe-osh',
-            'health-report',
             'got-monitoring',
             'environmental-monitoring',
             'esh-calendar-plan',

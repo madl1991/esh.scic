@@ -133,18 +133,15 @@ window.pcViewPersonnel = function(idx) {
 
         // View-only cert card
         function _certCardView(cfg, data) {
-            const { label, icon } = cfg;
+            const { label } = cfg;
 
             // Check if marked as To Follow
             const toFollow = p.certToFollow === cfg.key;
             if (toFollow) {
                 return `<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border:1.5px dashed #ffcc80;border-radius:10px;background:#fff8e1;">
-                  <div style="width:34px;height:34px;border-radius:9px;background:#fff3e0;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                    <i class="fas ${icon}" style="color:#ffa726;font-size:0.9rem;"></i>
-                  </div>
                   <div style="flex:1;">
                     <div style="font-size:0.78rem;font-weight:700;color:#333;">${label}</div>
-                    <div style="font-size:0.63rem;color:#e65100;margin-top:2px;font-weight:600;">${window.icon("wait")} Certificate — To Follow</div>
+                    <div style="font-size:0.63rem;color:#e65100;margin-top:2px;font-weight:600;">Certificate — To Follow</div>
                   </div>
                   <span style="font-size:0.55rem;font-weight:800;color:#e65100;background:#fff3e0;padding:2px 7px;border-radius:20px;border:1px solid #ffcc80;white-space:nowrap;">TO FOLLOW</span>
                 </div>`;
@@ -152,9 +149,6 @@ window.pcViewPersonnel = function(idx) {
 
             if (!data) {
                 return `<div style="display:flex;align-items:center;gap:12px;padding:12px 14px;border:1.5px dashed #e0e0e0;border-radius:10px;background:#fafafa;">
-                  <div style="width:34px;height:34px;border-radius:9px;background:#f5f5f5;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                    <i class="fas ${icon}" style="color:#ccc;font-size:0.9rem;"></i>
-                  </div>
                   <div>
                     <div style="font-size:0.78rem;font-weight:700;color:#333;">${label}</div>
                     <div style="font-size:0.63rem;color:#bbb;margin-top:2px;">No certificate on file</div>
@@ -175,22 +169,20 @@ window.pcViewPersonnel = function(idx) {
             const bg     = st==='valid'?'#f1f8e9':st==='expiring'?'#fff3e0':'#ffebee';
             const border = st==='valid'?'#c8e6c9':st==='expiring'?'#ffcc80':'#ef9a9a';
             const stLabel= st==='valid'?'VALID':st==='expiring'?'EXPIRING SOON':'EXPIRED';
+            const txtColor = st==='valid'?'#1b5e20':color;
             const dLabel = d===null?'No expiry':d<0?`Expired ${Math.abs(d)}d ago`:`${d} days left`;
 
-            return `<div style="border:1.5px solid ${border};border-radius:10px;padding:12px 14px;background:${bg};">
+            return `<div class="pc-cert" data-st="${st}" style="border:1.5px solid ${border};border-radius:10px;padding:12px 14px;background:${bg};">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                 <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-                  <div style="width:34px;height:34px;border-radius:9px;background:${color}18;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                    <i class="fas ${icon}" style="color:${color};font-size:0.9rem;"></i>
-                  </div>
                   <div style="min-width:0;">
                     <div style="font-size:0.78rem;font-weight:700;color:#222;">${label}</div>
-                    <div style="font-size:0.63rem;color:#666;margin-top:2px;">${hasExp ? `Expires <strong>${data.expiry}</strong> · <span style="color:${color};font-weight:700;">${dLabel}</span>` : missingExp ? '<span style="color:#e65100;font-weight:700;">Expiry date not set — please update</span>' : '<span style="color:#000;">No expiration date</span>'}</div>
+                    <div style="font-size:0.63rem;color:#666;margin-top:2px;">${hasExp ? `Expires <strong>${data.expiry}</strong> · <span class="pc-cert-days" style="color:${txtColor} !important;font-weight:700;">${dLabel}</span>` : missingExp ? '<span style="color:#e65100;font-weight:700;">Expiry date not set — please update</span>' : '<span style="color:#000;">No expiration date</span>'}</div>
                   </div>
                 </div>
-                ${(hasExp || missingExp) ? `<span style="font-size:0.55rem;font-weight:800;color:${color};background:${color}18;padding:2px 7px;border-radius:20px;border:1px solid ${border};white-space:nowrap;flex-shrink:0;">${hasExp ? stLabel : 'SET EXPIRY'}</span>` : ''}
+                ${(hasExp || missingExp) ? `<span class="pc-cert-badge" style="font-size:0.55rem;font-weight:800;color:${txtColor} !important;background:${color}18;padding:2px 7px;border-radius:20px;border:1px solid ${border};white-space:nowrap;flex-shrink:0;">${hasExp ? stLabel : 'SET EXPIRY'}</span>` : ''}
               </div>
-              ${data.pdfUrl ? `<a href="${data.pdfUrl}" target="_blank" style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;padding:6px;background:#fff;border:1px solid ${border};border-radius:7px;font-size:0.68rem;font-weight:700;color:${color};text-decoration:none;"><i class="fas fa-file-pdf"></i> View Certificate PDF</a>` : `<div style="margin-top:8px;padding:5px;text-align:center;font-size:0.63rem;color:#000;">No PDF on file</div>`}
+              ${data.pdfUrl ? `<a class="pc-cert-pdf" href="${data.pdfUrl}" target="_blank" style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;padding:6px;background:#fff;border:1px solid ${border};border-radius:7px;font-size:0.68rem;font-weight:700;color:${txtColor} !important;text-decoration:none;">View Certificate PDF</a>` : `<div style="margin-top:8px;padding:5px;text-align:center;font-size:0.63rem;color:#000;">No PDF on file</div>`}
             </div>`;
         }
 
@@ -1185,13 +1177,30 @@ const ESHDataSync = (() => {
     }
 
     
+    // ESH_YJS has no year in its path, so every project cell field carries its own year.
+    // 2026 fields have no prefix (legacy). Later years are written as "y2027__<key>_<month>".
+    const YJS_LEGACY_YEAR = 2026;
+    function _yjsYearPrefix(year) {
+        year = parseInt(year);
+        return (year && year > YJS_LEGACY_YEAR) ? ('y' + year + '__') : '';
+    }
+    function _yjsSplitYear(fieldRaw) {
+        const m = /^y(\d{4})__(.+)$/.exec(fieldRaw);
+        return m ? { year: parseInt(m[1]), field: m[2] } : { year: YJS_LEGACY_YEAR, field: fieldRaw };
+    }
+
     function _mergeYRowIntoState(rowId, rowMap) {
         if (typeof state === 'undefined' || !state.projects) return;
+        if (window._yearSwitching) return; // state.projects may still belong to another year
+        const selYear = parseInt(state.selectedYear) || new Date().getFullYear();
         const proj = state.projects.find(p => toRowId(p.name) === rowId);
         if (!proj) return;
         let changed = false;
-        rowMap.forEach((val, fieldRaw) => {
-            if (fieldRaw === '__meta') return;
+        rowMap.forEach((val, fieldKey) => {
+            if (fieldKey === '__meta') return;
+            const ys = _yjsSplitYear(fieldKey);
+            if (ys.year !== selYear) return; // another year's cell: never merge it into the year on screen
+            const fieldRaw = ys.field;
             const lastUnder = fieldRaw.lastIndexOf('_');
             if (lastUnder < 0) return;
             const key  = fieldRaw.substring(0, lastUnder);
@@ -1252,7 +1261,8 @@ const ESHDataSync = (() => {
         if (!module) return;
         const rk     = regionKey(region);
         const rowId  = toRowId(projectName);
-        const field  = `${key.replace(/[^a-zA-Z0-9_]/g, '_')}_${mIdx}`;
+        if (window._yearSwitching) return; // never write while the year on screen and state.projects can disagree
+        const field  = `${_yjsYearPrefix(state && state.selectedYear)}${key.replace(/[^a-zA-Z0-9_]/g, '_')}_${mIdx}`;
         const dKey   = `${rk}/${module}/${rowId}/${field}`;
 
         clearTimeout(_debounce.get(dKey));
@@ -1528,6 +1538,7 @@ window.RowSaveManager = (function() {
 
     // ── Save a single row to Firestore ───────────────────────────────────────
     async function saveRow(projectName) {
+        if (window._yearSwitching) return;   // year switch in progress: do not write to a year path
         if (_saving.has(projectName)) return;
 
         const db   = window.firebaseDb;
@@ -1566,6 +1577,8 @@ window.RowSaveManager = (function() {
                 _setBtnState(projectName, 'saved', '✓ Saved');
                 setTimeout(() => _setBtnState(projectName, 'clean', '✓ Saved'), 2000);
                 if (typeof window.markSyncComplete === 'function') window.markSyncComplete();
+                // Old-year data changed: keep the next year's "Previous" in step, live
+                if (typeof window.eshPushCarryForward === 'function') window.eshPushCarryForward(year, projectName);
             } else {
                 _setBtnState(projectName, 'error', 'Failed — retry');
             }
@@ -1645,6 +1658,7 @@ window.RowSaveManager = (function() {
     function attachRealtimeSync(year) {
         const db = window.firebaseDb;
         if (!db || !window.firebase?.onSnapshot) return;
+        year = String(year); // 2026 and "2026" must be the same Map key
 
         // Detach old listener for this year first
         if (_snapUnsub.has(year)) {
@@ -1658,6 +1672,8 @@ window.RowSaveManager = (function() {
 
         const unsub = window.firebase.onSnapshot(colRef, (snapshot) => {
             if (window._isSavingEcho || window._appInitializing) return; // skip echoes
+            // Never merge another year's documents into the year that is on screen.
+            if (window._yearSwitching || String(state?.selectedYear) !== year) return;
 
             let updated = 0;
             snapshot.docChanges().forEach(change => {
@@ -1682,6 +1698,10 @@ window.RowSaveManager = (function() {
                             // pointing at the old copy, so new LTA entries did not show until a page refresh.
                             Object.assign(state.projects[idx], incoming);
                         } else {
+                            // Finished in an earlier year: keep it hidden here (its data stays saved)
+                            if (typeof window.eshFinishedInEarlierYear === 'function' &&
+                                incoming.region !== 'CORPORATE' && incoming.region !== 'PLANT OPERATIONS' &&
+                                window.eshFinishedInEarlierYear(incoming.name, state.selectedYear)) return;
                             state.projects.push(incoming);
                         }
                         updated++;
@@ -1697,6 +1717,7 @@ window.RowSaveManager = (function() {
     }
 
     function detachRealtimeSync(year) {
+        year = String(year);
         if (_snapUnsub.has(year)) {
             try { _snapUnsub.get(year)(); } catch(e) {}
             _snapUnsub.delete(year);
@@ -1712,6 +1733,13 @@ window.RowSaveManager = (function() {
         return _dirty.size > 0;
     }
 
+    // Called after a year switch has saved everything: forget pending row saves of the year we left.
+    function clearDirty() {
+        _autoSaveTimers.forEach(t => clearTimeout(t));
+        _autoSaveTimers.clear();
+        _dirty.clear();
+    }
+
     return {
         markDirty,
         saveRow,
@@ -1720,7 +1748,8 @@ window.RowSaveManager = (function() {
         attachRealtimeSync,
         detachRealtimeSync,
         detachAll,
-        hasDirty
+        hasDirty,
+        clearDirty
     };
 
 })();

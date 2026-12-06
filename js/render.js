@@ -55,6 +55,7 @@
             const _renderScroll = _renderMc ? _renderMc.scrollTop : 0;
             if (state.currentTab !== 'overall') {
                 window._osIntroDone = false; // so the intro plays again next time Overall Summary is opened
+                window._sdIntroDone = false; // same for the Project Status donut
                 document.querySelectorAll('.status-donut').forEach(function(h) { h.remove(); }); // donut is drawn fresh (and animates) when Overall Summary is opened again
             }
             if (state.currentTab !== 'rates' && typeof window.rateMiniIntroReset === 'function') window.rateMiniIntroReset(); // Statistics Rate animation plays again on return
@@ -165,7 +166,7 @@
                 </div>
                 <div class="charts-container">
                     <div class="chart-box"><h3>Compliance by Region</h3><canvas id="regionChart"></canvas></div>
-                    <div class="chart-box"><h3>Project Status</h3><div class="chart-wrap-fixed"><canvas id="statusChart"></canvas></div></div>
+                    <div class="chart-box"><h3>Project Status</h3><div class="rc-asof">As of today</div><div class="chart-wrap-fixed"><canvas id="statusChart"></canvas></div></div>
                 </div>
                 `;
 
@@ -751,11 +752,13 @@
                     const inputsEditable = state.isEditing && canEdit && !isAuditAdminLocked; // For table inputs
                     const canDelete = UserAccounts.checkPermission(state.currentUser?.email, 'delete', p.region, state.currentTab).allowed;
                     const isDeleteLocked = !canDelete;
+                    // CORPORATE has one project only: the banner already names it, so no "ESH Corporate / SCIC Head Office" bar (Overall Summary keeps it).
+                    const _hideProjRow = state.currentTab !== 'overall' && reg === 'CORPORATE' && projs.length === 1;
 
-                    html += `<div class="project-row ${isLocked ? 'project-locked' : ''}" data-pname="${(p.name||'').replace(/"/g,'&quot;')}" data-region="${(p.region||'').replace(/"/g,'&quot;')}" data-status="${_derivedStatus}" style="${isWorkStopped ? 'opacity:0.7;' : ''}${state.currentTab === 'overall' ? 'cursor:pointer;' : ''}${(state.currentTab !== 'overall' && _inlineNav) ? 'display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:5px 14px;' : ''}" ${state.currentTab === 'overall' ? `onclick="osOpenModal('${p.name.replace(/'/g, "\\'")}')"`  : ''}>\n                        
+                    html += _hideProjRow ? '' : `<div class="project-row ${isLocked ? 'project-locked' : ''}" data-pname="${(p.name||'').replace(/"/g,'&quot;')}" data-region="${(p.region||'').replace(/"/g,'&quot;')}" data-status="${_derivedStatus}" style="${isWorkStopped ? 'opacity:0.7;' : ''}${state.currentTab === 'overall' ? 'cursor:pointer;' : ''}${(state.currentTab !== 'overall' && _inlineNav) ? 'display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:5px 14px;' : ''}" ${state.currentTab === 'overall' ? `onclick="osOpenModal('${p.name.replace(/'/g, "\\'")}')"`  : ''}>\n                        
                         ${_inlineNav ? (state.currentTab !== 'overall' ? `<div style="justify-self:start;">${_tabNavBtn(_inlineNav.tab, _inlineNav.reg, -1, _inlineNav.idx, _inlineNav.total)}</div>` : _tabNavBtn(_inlineNav.tab, _inlineNav.reg, -1, _inlineNav.idx, _inlineNav.total)) : ''}
-                        ${(state.currentTab !== 'overall' || p.region === 'CORPORATE' || p.region === 'PLANT OPERATIONS') ? '' : `<div class="circular-progress" title="Click to see what is missing" onclick="event.stopPropagation();openComplianceGap('${p.name.replace(/'/g, "\\'")}')" style="--percentage: ${percDeg}deg;cursor:pointer;${isWorkStopped ? 'opacity:0.45;' : ''}">
-                            <div class="circular-progress-inner" style="${isWorkStopped ? 'font-size:0.62rem;color:#bf360c;' : ''}">${percDisplay}${percDisplay !== '—' ? '%' : ''}</div>
+                        ${(state.currentTab !== 'overall' || p.region === 'CORPORATE' || p.region === 'PLANT OPERATIONS') ? '' : `<div class="circular-progress" title="Click to see what is missing" onclick="event.stopPropagation();openComplianceGap('${p.name.replace(/'/g, "\\'")}')" ${perc !== null && perc < 90 ? `data-rate="${perc >= 70 ? 'a' : 'r'}" ` : ''}style="--percentage: ${percDeg}deg;cursor:pointer;${isWorkStopped ? 'opacity:0.45;' : ''}">
+                            <div class="circular-progress-inner" style="${isWorkStopped ? 'font-size:0.62rem;color:#bf360c;' : ''}">${percDisplay}${percDisplay !== '—' ? '<small>%</small>' : ''}</div>
                         </div>`}
                         <div class="project-info" style="${state.currentTab !== 'overall' ? 'align-items:center;text-align:center;gap:1px;min-width:0;' : ''}">
                             <div class="project-name" style="${state.currentTab !== 'overall' ? 'justify-content:center;' : ''}">
@@ -941,8 +944,6 @@ if (state.currentTab === 'audit') {
                 }
 
                 function _autoEditMode() {
-                    const _isPastYr = state.selectedYear < Math.max(...availableYears);
-                    if (_isPastYr && !state.isAdmin) return; // past year — non-admin view-only
                     if (!state.isEditing) {
                         state.isEditing = true;
                         document.body.classList.add('is-editing');
@@ -5033,6 +5034,11 @@ else if (state.currentTab !== 'overall' && state.currentTab !== 'audit' && state
 
                 const _novMonths = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
                 const _novEsc = (v) => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+                // months already finished (Jan = 1). A zero in a month after this shows as a dash, not 0 (same rule as Incident Tabulation)
+                const _novNow = new Date(); const _novSelY = Number(state.selectedYear) || _novNow.getFullYear();
+                const _novLastDone = _novSelY === _novNow.getFullYear() ? _novNow.getMonth() : (_novSelY < _novNow.getFullYear() ? 12 : 0);
+                const _novTotTd = (m, v) => (v === 0 && m > _novLastDone) ? '<td class="nm-dash">—</td>' : `<td>${fmtNum(v)}</td>`;
+                const _novBlank = (p, key, idx) => (p.vals[key][idx] === '' || p.vals[key][idx] == null) ? ' nm-empty' : '';
                 const _novHead = (firstLabel) => `<thead><tr>
                     <th class="first">${firstLabel}</th>
                     <th class="h-prev">Previous</th>
@@ -5083,7 +5089,7 @@ else if (state.currentTab !== 'overall' && state.currentTab !== 'audit' && state
                 // ── Overall summary: same bar + card look as the Corporate KPM report ──
                 html += `
                 <div class="rpt-wrap nov-kpm-wrap">
-                    ${window.rptBar({ title: 'ESH NOV Monitoring', sub: 'Consolidated data from all projects' })}
+                    ${window.rptBar({ title: 'ESH NOV Monitoring', sub: 'Consolidated data from all projects', pills: [fmtNum(overallTotals.total) + ' NOVs ' + (state.selectedYear || new Date().getFullYear())] })}
                     <div class="rpt-card">
                         <div class="rpt-scroll"><table class="nov-monitoring-table nov-kpm">
                             ${_novHead('Type')}
@@ -5091,7 +5097,7 @@ else if (state.currentTab !== 'overall' && state.currentTab !== 'audit' && state
                                 <tr class="overall-total">
                                     <td class="project-name"><div class="pn">Overall Total</div></td>
                                     <td class="c-prev">${fmtNum(overallTotals.prev)}</td>
-                                    ${overallTotals.months.map(v => `<td>${fmtNum(v)}</td>`).join('')}
+                                    ${overallTotals.months.map((v, mi) => _novTotTd(mi + 1, v)).join('')}
                                     <td class="c-open">${fmtNum(overallTotals.open)}</td>
                                     <td class="c-pend">${fmtNum(overallTotals.pending)}</td>
                                     <td class="c-closed">${fmtNum(overallTotals.closed)}</td>
@@ -5129,7 +5135,7 @@ else if (state.currentTab !== 'overall' && state.currentTab !== 'audit' && state
                     };
 
                     const _novCanEdit = !!(state.isEditing && canEditRegion);
-                    const _novCell = (idx, p, key) => `<input type="text" inputmode="decimal" data-num min="0" value="${fmtNum(p.vals[key][idx] || '')}" ${_novCanEdit ? '' : 'disabled'}
+                    const _novCell = (idx, p, key) => `<input type="text" inputmode="decimal" data-num min="0" placeholder="—" value="${fmtNum(p.vals[key][idx] || '')}" ${_novCanEdit ? '' : 'disabled'}
                                     oninput="numFmtInput(this, function(v){updateVal('${p.name}','${key}',${idx},v)})">`;
 
                     projs.forEach(p => {
@@ -5149,7 +5155,7 @@ else if (state.currentTab !== 'overall' && state.currentTab !== 'audit' && state
                             const _novDisabled = (!_novCanEdit || _novFuture) ? 'disabled' : '';
                             const _novTip = _novFuture ? ` title="Input locked — ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i-1]} has not arrived yet"` : '';
                             html += `<td class="month-col${_novFuture ? ' future' : ''}">
-                                <input type="text" inputmode="decimal" data-num min="0" value="${fmtNum(p.vals[key][i] || '')}" ${_novDisabled}${_novTip}
+                                <input type="text" inputmode="decimal" data-num min="0" placeholder="—" value="${fmtNum(p.vals[key][i] || '')}" ${_novDisabled}${_novTip}
                                     oninput="numFmtInput(this, function(v){updateVal('${p.name}','${key}',${i},v)})">
                             </td>`;
                             regionalTotals.months[i-1] += val;
@@ -5160,9 +5166,9 @@ else if (state.currentTab !== 'overall' && state.currentTab !== 'audit' && state
                         const pendingVal = parseFloat(p.vals[key][14]) || 0;
                         const closedVal = parseFloat(p.vals[key][15]) || 0;
 
-                        html += `<td class="summary-col c-open">${_novCell(13, p, key)}</td>
-                        <td class="summary-col c-pend">${_novCell(14, p, key)}</td>
-                        <td class="summary-col c-closed">${_novCell(15, p, key)}</td>
+                        html += `<td class="summary-col c-open${_novBlank(p, key, 13)}">${_novCell(13, p, key)}</td>
+                        <td class="summary-col c-pend${_novBlank(p, key, 14)}">${_novCell(14, p, key)}</td>
+                        <td class="summary-col c-closed${_novBlank(p, key, 15)}">${_novCell(15, p, key)}</td>
                         <td class="total-col c-total">${fmtNum(rowTotal)}</td>
                         </tr>`;
 
@@ -5179,7 +5185,7 @@ else if (state.currentTab !== 'overall' && state.currentTab !== 'audit' && state
                     html += `<tr class="regional-total">
                         <td class="project-name"><div class="pn">Regional Total</div></td>
                         <td>${fmtNum(regionalTotals.prev)}</td>
-                        ${regionalTotals.months.map(v => `<td>${fmtNum(v)}</td>`).join('')}
+                        ${regionalTotals.months.map((v, mi) => _novTotTd(mi + 1, v)).join('')}
                         <td>${fmtNum(regionalTotals.open)}</td>
                         <td>${fmtNum(regionalTotals.pending)}</td>
                         <td>${fmtNum(regionalTotals.closed)}</td>
@@ -5198,7 +5204,7 @@ else if (state.currentTab !== 'overall' && state.currentTab !== 'audit' && state
             ['regionChart', 'statusChart'].forEach(function(_cid) {
                 const _cv = document.getElementById(_cid);
                 const _bx = _cv && _cv.closest('.chart-box');
-                if (_bx && container.contains(_bx) && window.Chart && Chart.getChart(_cv)) _keepChartBoxes[_cid] = _bx;
+                if (_bx && container.contains(_bx) && ((window.Chart && Chart.getChart(_cv)) || (_cid === 'statusChart' && _bx.querySelector('.status-donut')))) _keepChartBoxes[_cid] = _bx; // statusChart is an SVG donut now (no Chart.js instance), so check for its .status-donut host
             });
 
             container.innerHTML = html;
