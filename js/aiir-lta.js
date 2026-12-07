@@ -51,7 +51,7 @@
                     }
                 });
             } else {
-                T = (plainText || '').replace(/\s+/g, ' ').trim();
+                T = (plainText || '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
             }
 
             const r = {};
@@ -60,6 +60,7 @@
 
             const aiir = T.match(/\bAIIR[\s\-–]*(?:[A-Z]{2,}[\s\-–]*)*\d{4}[\s\-–]*\d+\b/i);
             if (aiir) set('aiirNo', aiir[0].replace(/\s*[\-–]\s*/g, '-').replace(/\s+/g, '').toUpperCase());
+            else set('aiirNo', _aiirGrab(T, /\bAI{1,2}R\s*No\.?\s*:/i, [/Work Location/i, /Name of Project/i]));   // older form: "AIR No.: AIIR-18" or "024", copied as written
 
             set('dateReported', _aiirParseDate(_aiirGrab(T, /Reported Date\s*:/i, [/Acc\w*\s*\/?\s*Inc\w*\s*Report/i, /Name of Project/i])));
             const dtAcc = _aiirGrab(T, /Date and Time when the Accident\s*\/?\s*Incident happened\s*:/i, [/Equipment\s*\/\s*Machinery/i, /Exact Location/i]);
@@ -72,18 +73,18 @@
             set('locationOfIncident', _aiirGrab(T, /Exact Location of the Accident\s*\/?\s*Incident\s*:/i, [/Witnesses or Others/i]));
 
             const equip = _aiirGrab(T, /Equipment\s*\/\s*Machinery\s*\/\s*Tools\s+Involved[^:]*:/i, [/Exact Location/i]);
-            const detailsRaw = _aiirGrab(T, /Detailed Description of Accident\s*\/?\s*Incident\s*\([^)]*\)\s*:?/i, [/Related Facts/i]);
+            const detailsRaw = _aiirGrab(T, /(?:Detailed|Brief) Description of Accident\s*\/?\s*Incident\s*\([^)]*\)\s*:?/i, [/Related Facts/i, /Evidence\s*\(s\)/i]);
             set('detailsFacts', detailsRaw);
             set('rootCause', _aiirGrab(T, /FINAL ROOT CAUSE/i, [/Does this incident/i]));
             const natInj = _aiirGrab(T, /Nature of Injury or Illness\s*:/i, [/Medical Findings/i]);
             const findings = _aiirGrab(T, /Medical Findings[^:]*:/i, [/Attended by/i, /Treatment Given/i]);
 
             // Classification checkboxes
-            const clsSec = _aiirGrab(T, /ESH ACCIDENT\s*\/\s*INCIDENT CLASSIFICATIONS?/i, [/ENVIRONMENTAL ACCIDENT/i, /Note\s*:/i]);
+            const clsSec = _aiirGrab(T, /(?:ESH ACCIDENT\s*\/\s*INCIDENT|INCIDENT\s*\/\s*ACCIDENT) CLASSIFICATIONS?/i, [/ENVIRONMENTAL ACCIDENT/i, /Note\s*:/i]);
             const checked = [];
             const MAP = [[/Fatality/i,'Fatality'],[/Lost Time/i,'LTA'],[/Medical Treatment/i,'Medical Treatment'],
                          [/Dangerous Occurrence/i,'Dangerous Occurrence'],[/First Aid/i,'First Aid'],[/Near[\s\-]*Miss/i,'Near Miss']];
-            const cre = /\(\s*([✓✔☑xX])\s*\)\s*([A-Za-z][A-Za-z\s\-]*?)(?=\s*\(|$)/g;
+            const cre = /\(\s*([✓✔☑xX\/])\s*\)\s*([A-Za-z][A-Za-z\s\-:]*?)(?=\s*\(|$)/g;
             let cm;
             while ((cm = cre.exec(clsSec))) MAP.forEach(([re, v]) => { if (re.test(cm[2]) && !checked.includes(v)) checked.push(v); });
             const PRI = ['Fatality','LTA','Medical Treatment','Dangerous Occurrence','First Aid','Near Miss'];
@@ -182,12 +183,22 @@
 
             const NI = [
                 [/electric(?!ian)|electrocut/i,'Electric Shock'],[/arc flash/i,'Arc Flashes'],
-                [/from height|fell from|fall from/i,'Fall to Below'],[/slip|\btrip|\bfell\b|\bfall\b/i,'Fall to Surface'],
+                [/from height|fell from|fall from/i,'Fall to Below'],[/slip(?:s|ped|ping)?\b|(?:^|[^\w-])trip(?:ped|ping)?\b|\bfell\b|\bfall\b/i,'Fall to Surface'],
                 [/struck by|hit by|falling object|\bstruck\s+(?!against)(?:the|a|an|his|her|him|them|\w+'s)\b/i,'Struck-By'],[/struck against|hit against|bump/i,'Struck Against'],
                 [/caught (in|between)|entangl|pinch/i,'Caught in Between'],[/caught by/i,'Caught By'],[/caught on/i,'Caught-On'],
-                [/chemical burn/i,'Chemical Burns'],[/\bburn/i,'Burns'],[/manual handling|manually (lift|carr|handl)|lifting (a |the )?(heavy|load)/i,'Manual Handling'],[/overexert/i,'Overexertion'],
-                [/vehicular|collision|vehicle accident/i,'Vehicular Accident'],[/explosion|\bfire\b/i,'Fire and Explosions'],
-                [/rotating|moving part|contact with|contacted/i,'Contact With']];
+                [/chemical burn/i,'Chemical Burns'],[/\bburn/i,'Burns'],
+                [/inhal|toxic fume|\bfumes\b|gas leak|carbon monoxide/i,'Inhalation of Toxic Fumes'],
+                [/skin irritation|dermatitis|\brash\b/i,'Skin Irritation'],
+                [/heat stress|heat exhaustion|heat ?stroke|dehydrat/i,'Heat Stress'],[/cold exposure|hypothermia|frostbite/i,'Cold Exposure'],
+                [/hearing loss/i,'Hearing Loss'],
+                [/snake|\bbee\b|\bbees\b|wasp|hornet|insect|spider|scorpion|\bbitten\b|dog bite/i,'Animal/Insect Bite'],
+                [/manual handling|manually (lift|carr|handl)|lifting (a |the )?(heavy|load)/i,'Manual Handling'],[/overexert/i,'Overexertion'],
+                [/explosion|\bfire\b/i,'Fire and Explosions'],
+                [/landslide|land slide|soil collapse|slope (failure|collapse)|soil movement/i,'Others'],
+                [/\b(oil|fuel|chemical|diesel|hydraulic)\s+spill|\bspill(ed|age)?\b|\bleak(age|ed|ing)?\b|wastewater|siltation|contaminat|pollut/i,'Environmental Accident'],
+                [/vehicular|collision|collid|vehicle accident|road accident|lost control|overturn|rolled over|\bskid|\bslid\b|sliding|dump truck|\btruck\b|wheel (nut|detach|assembly)|backhoe|excavator|\bgrader\b/i,'Vehicular Accident'],
+                [/rotating|moving part|contact with|contacted/i,'Contact With'],
+                [/fainted|fainting|dizz|chest pain|seizure|heart attack|cardiac|unconscious|vomit|\bfever\b/i,'Health Concern']];
             set('natureOfIncident', (_aiirPick(LTA_NATURE_OF_INCIDENT, detailsRaw, NI)[0]) || '');
 
             if (cls === 'Fatality') set('injuryType', 'fatality');
@@ -239,9 +250,7 @@
         const _aiirNorm = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
         // ════════════════════════════════════════════════════════════════
-        // AIIR AI EXTRACTION (Claude via Firebase Cloud Function proxy)
-        // Falls back to the regex parser (parseAiirDocument) if the AI is unreachable.
-        // Set once in index.html:  window.AIIR_AI_ENDPOINT = 'https://<region>-<project>.cloudfunctions.net/aiirExtract';
+        // AIIR FILE READER (regex parser: parseAiirDocument)
         // ════════════════════════════════════════════════════════════════
         function _aiirHtmlToText(html) {
             const d = new DOMParser().parseFromString(html, 'text/html');
@@ -366,130 +375,6 @@
             };
         }
 
-        async function _aiirCallAI(payload) {
-            const url = window.AIIR_AI_ENDPOINT;
-            if (!url) throw new Error('AIIR_AI_ENDPOINT not configured');
-            const user = window.firebaseAuth && window.firebaseAuth.currentUser;
-            if (!user) throw new Error('Not signed in');
-            const token = await user.getIdToken();
-            const r = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-                body: JSON.stringify({ ...payload, options: _aiirOptions() })
-            });
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok || !j.result) throw new Error(j.error || ('AI HTTP ' + r.status));
-            return j.result;
-        }
-
-        // Convert the AI JSON into the same shape parseAiirDocument() returns ({data, found, notes}).
-        // Every dropdown value is re-validated against the real lists — anything not in a list is dropped.
-        function _aiirMapAIResult(a) {
-            const r = {}, found = [], notes = [];
-            const set = (k, v) => { if (v !== '' && v != null && !(Array.isArray(v) && !v.length)) { r[k] = v; found.push(k); } };
-            const str = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
-            const date = v => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
-            const one = (list, v) => (list.includes(v) ? v : '');
-            const many = (list, arr) => (Array.isArray(arr) ? arr.filter((x, i) => list.includes(x) && arr.indexOf(x) === i) : []);
-
-            set('aiirNo', str(a.aiirNo));
-            set('dateReported', date(a.dateReported));
-            set('dateOfAccident', date(a.dateOfAccident));
-            set('locationOfIncident', str(a.locationOfIncident));
-            set('natureOfIncident', one(LTA_NATURE_OF_INCIDENT, a.natureOfIncident));
-            const cls = one(LTA_INCIDENT_CLASSIFICATION, a.incidentClassification);
-            set('incidentClassification', cls);
-            set('detailsFacts', (a.detailsFacts || '').trim());
-            set('rootCause', (a.rootCause || '').trim());
-
-            if (a.hasInjury) {
-                set('injuredPersonName', str(a.injuredPersonName));
-                set('occupation', str(a.occupation));
-                set('natureOfInjury', many(LTA_NATURE_OF_INJURY, a.natureOfInjury));
-                set('bodyPartsAffected', many(LTA_BODY_PARTS, a.bodyPartsAffected));
-                const c = one(LTA_CAUSE_OF_INJURY, a.causeOfInjury); if (c) set('causeOfInjury', [c]);
-                const g = one(LTA_AGENT_OF_INJURY, a.agentOfInjury); if (g) set('agentOfInjury', [g]);
-                // Scheduled-charge logic stays deterministic (exact table matches only)
-                const inj = `${a.injurySummary || ''} ${a.detailsFacts || ''}`;
-                if (cls === 'Fatality') set('injuryType', 'fatality');
-                else if (/amputat/i.test(inj)) set('injuryType', 'amputation');
-                const sch = _aiirScheduledItem(inj, cls);
-                if (sch.type) set('injuryType', sch.type);
-                if (sch.item) set('scheduledChargeItem', sch.item);
-                if (sch.note) notes.push(sch.note);
-            }
-
-            ['PEOPLE', 'EQUIPMENT', 'MATERIALS', 'ENVIRONMENT', 'ORGANIZATIONAL'].forEach(k =>
-                set('factor_' + k, many(LTA_FACTOR_CATEGORIES[k], a['factor_' + k])));
-
-            const rows = (Array.isArray(a.correctiveActions) ? a.correctiveActions : [])
-                .map(x => ({ action: str(x.action), responsible: str(x.responsible), timeline: str(x.timeline) })).filter(x => x.action);
-            if (rows.length) {
-                r.correctiveActions = rows;
-                r.correctiveAction = rows.map(x => x.action).join('\n');
-                r.responsible = [...new Set(rows.map(x => x.responsible).filter(Boolean))].join(', ');
-                r.timeline = [...new Set(rows.map(x => x.timeline).filter(Boolean))].join(', ');
-                found.push('correctiveActions');
-            }
-
-            const FUK = { result: 'Result', date: 'Date', by: 'By' };
-            (Array.isArray(a.followUps) ? a.followUps : []).forEach(f => {
-                const n = f.n; if (![1, 2, 3].includes(n)) return;
-                set(`followUp${n}Result`, one(LTA_FOLLOWUP_RESULTS, f.result));
-                set(`followUp${n}Date`, date(f.date));
-                set(`followUp${n}By`, str(f.by));
-            });
-            if (a.followUpReason || a.carNo) {
-                let fi = [1, 2, 3].find(n => r[`followUp${n}Result`] === LTA_FOLLOWUP_RESULTS[2]) || 3;
-                set(`followUp${fi}Reason`, str(a.followUpReason));
-                set(`followUp${fi}CarNo`, str(a.carNo));
-            }
-            (a.uncertain || []).forEach(u => u && u.field && notes.push(`${u.field}: ${u.reason}`));
-            return { data: r, found, notes, ai: true };
-        }
-
-        // Contributing Factors must come only from Section I (Root-Cause Analysis: Manpower / Machine / Materials / Method / Environment).
-        // Whatever the AI guessed for these five dropdowns is replaced with what Section I actually says; if Section I says nothing, they stay N/A.
-        function _aiirUseSectionIFactors(res, regexRes) {
-            const keys = ['PEOPLE', 'EQUIPMENT', 'MATERIALS', 'ENVIRONMENT', 'ORGANIZATIONAL'].map(k => 'factor_' + k);
-            keys.forEach(k => { delete res.data[k]; });
-            res.found = (res.found || []).filter(k => !keys.includes(k));
-            let n = 0;
-            keys.forEach(k => {
-                const v = regexRes && regexRes.data && regexRes.data[k];
-                if (Array.isArray(v) && v.length) { res.data[k] = v; res.found.push(k); n++; }
-            });
-            if (!n) res.notes = [...(res.notes || []), 'No Contributing Factors found in Section I (Root-Cause Analysis). Left as N/A.'];
-            return res;
-        }
-
-        // Nature of Incident must come only from "Detailed Description of Accident / Incident (Identify and State the Immediate Cause ...)".
-        function _aiirDescriptionText(text) {
-            const m = /Detailed Description of Accident\s*\/?\s*Incident\s*\([^)]*\)\s*:?/i.exec(text || '');
-            if (!m) return '';
-            const rest = text.slice(m.index + m[0].length);
-            const e = /Related Facts/i.exec(rest);
-            return (e ? rest.slice(0, e.index) : rest).replace(/^[\s:|.\-–]+/, '').trim();
-        }
-        // The AI is asked again with the Detailed Description text alone, so it cannot use any other part of the AIIR.
-        // If that fails or gives nothing valid, the keyword rule on the same description is used; if still nothing, it stays blank.
-        async function _aiirNatureFromDescription(res, text, regexRes) {
-            res.data = res.data || {}; res.found = (res.found || []).filter(k => k !== 'natureOfIncident'); res.notes = res.notes || [];
-            delete res.data.natureOfIncident;
-            const desc = _aiirDescriptionText(text);
-            let val = '';
-            if (desc.length >= 30) {
-                try {
-                    const a = await _aiirCallAI({ text: desc });
-                    if (a && LTA_NATURE_OF_INCIDENT.includes(a.natureOfIncident)) val = a.natureOfIncident;
-                } catch (err) {  }
-            }
-            if (!val && regexRes && regexRes.data && regexRes.data.natureOfIncident) val = regexRes.data.natureOfIncident;
-            if (val) { res.data.natureOfIncident = val; res.found.push('natureOfIncident'); }
-            else res.notes.push('Nature of Incident could not be determined from the Detailed Description. Select it manually.');
-            return res;
-        }
-
         // Only injury cases have an Injured Person. For any other classification (High-Potential Incident, Dangerous Occurrence,
         // Near Miss) the AIIR may still list names of people who were merely involved — they are not injured, so the whole
         // Injured Person section is set to N/A. If the classification could not be read, nothing is changed.
@@ -506,7 +391,6 @@
         }
 
         // Corrective Actions are copied exactly as written in the AIIR's Corrective Action / Responsible / Timeline table.
-        // The AI's own wording is used only if that table could not be read.
         function _aiirUseTableCorrectiveActions(res, regexRes) {
             res.data = res.data || {}; res.found = res.found || []; res.notes = res.notes || [];
             const rows = regexRes && regexRes.data && regexRes.data.correctiveActions;
@@ -530,18 +414,16 @@
             const b = new Uint8Array(buf, 0, Math.min(8, buf.byteLength));
             const isZip = b[0] === 0x50 && b[1] === 0x4B;                                        // Word 2007+ (.docx/.docm/.dotx/.dotm)
             const isOle = b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0;      // Word 97-2003 (.doc/.dot)
-            let text = '', regexRes = null;
+            let regexRes = null;
             if (isZip) {
                 await _aiirLoadMammoth();
                 let out;
                 try { out = await window.mammoth.convertToHtml({ arrayBuffer: buf }); }
                 catch (e) { throw new Error('Could not read the file. It is not a valid Microsoft Word document.'); }
-                text = _aiirHtmlToText(out.value);
                 regexRes = parseAiirDocument(out.value);
             } else if (isOle) {
                 const raw = _aiirDocBinaryRaw(buf);
-                text = _aiirDocTextFromRaw(raw);
-                regexRes = parseAiirDocument(null, text);
+                regexRes = parseAiirDocument(null, _aiirDocTextFromRaw(raw));
                 const caRows = _aiirDocCorrectiveActions(raw);
                 if (caRows.length) {
                     regexRes.data.correctiveActions = caRows;
@@ -550,14 +432,7 @@
             } else {
                 throw new Error('This is not a valid Microsoft Word document.');
             }
-            let res;
-            try {
-                res = _aiirUseSectionIFactors(_aiirMapAIResult(await _aiirCallAI({ text })), regexRes);
-                res = await _aiirNatureFromDescription(res, text, regexRes);
-            } catch (err) {
-                regexRes.notes = ['AI reader is not available — the regex parser was used (lower accuracy). Check all fields carefully.', ...(regexRes.notes || [])];
-                res = regexRes;
-            }
+            const res = regexRes;
             return _aiirApplyInjuredPersonRule(_aiirUseTableCorrectiveActions(res, regexRes));
         }
 
@@ -573,7 +448,7 @@
                 const f = inp.files && inp.files[0];
                 if (!f) return;
                 try {
-                    showToast('🤖 The AI is reading the AIIR...', 'info', 4000);
+                    showToast('Reading the AIIR...', 'info', 4000);
                     const res = await _aiirReadFile(f);
                     if (!res.data.aiirNo && !res.data.dateOfAccident) {
                         throw new Error('No AIIR No. or Date of Accident found. Is the template correct (FM-ESH-13-01)?');
@@ -594,7 +469,7 @@
                     _ltaAutoEditMode();
                     window._ltaPrefill = res.data;
                     openLtaModal(pName, -1, true);
-                    showToast(`${res.found.length} fields filled ${res.ai ? '(AI)' : '(regex)'} from the AIIR. Review before saving (especially the dropdowns).`, 'success', 6000);
+                    showToast(`${res.found.length} fields filled from the AIIR. Review before saving (especially the dropdowns).`, 'success', 6000);
                     if (res.notes && res.notes.length) setTimeout(() => showToast('' + res.notes.join(' '), 'error', 9000), 600);
                 } catch (err) {
                     console.error('AIIR import failed:', err);
