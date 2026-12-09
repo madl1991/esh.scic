@@ -192,10 +192,10 @@ window.rptBar = function(o) {
 // o: { icon, hdr (key of HDR_ICONS: colored icon instead of icon), title, sub, stats: [ { label, value, sub, tone: 'ok'|'bad'|'viol', icon } ] }   styles: .esh-ban in styles.css
 window.novBanner = function(o) {
     var stats = o.stats.map(function(s) {
-        return '<div class="esh-stat ' + s.tone + '"><div class="esh-stat-l">' + window.icon(s.icon) + s.label + '</div>'
+        return '<div class="esh-stat ' + s.tone + '"><div class="esh-stat-l">' + (o.flat ? '' : window.icon(s.icon)) + s.label + '</div>'
             + '<div class="esh-stat-n">' + s.value + '</div>' + (s.sub ? '<div class="esh-stat-s">' + s.sub + '</div>' : '') + '</div>';
     }).join('');
-    return '<div class="esh-ban"><div class="esh-ban-h">' + (o.hdr ? window.hdrIcon(o.hdr) : window.icon(o.icon)) + '<div><div class="esh-ban-t">' + o.title
+    return '<div class="esh-ban' + (o.flat ? ' flat' : '') + '"><div class="esh-ban-h">' + (o.flat ? '' : (o.hdr ? window.hdrIcon(o.hdr) : window.icon(o.icon))) + '<div><div class="esh-ban-t">' + o.title
         + '</div><div class="esh-ban-s">' + o.sub + '</div></div></div><div class="esh-ban-g">' + stats + '</div></div>';
 };
 // ── envSummaryTable: ONE builder for every Environmental Monitoring "Overall Summary" (Electricity, Water, Waste, Appliances, Fuel) ──

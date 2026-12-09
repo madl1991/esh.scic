@@ -767,7 +767,7 @@ window.novSectionHtml = function(c) {
         + (agg.c ? '<span class="nvs-chip closed">' + agg.c + ' closed</span>' : '');
     var cols = ed ? 9 : 8, rows = '';
     if (!novs.length) {
-        rows = '<tr><td colspan="' + cols + '" class="nvt-empty"><i class="fas fa-inbox" style="margin-right:6px;"></i>No ' + title + (/NOV$/.test(title) ? '' : ' NOV') + ' recorded.' + (ed ? ' Use the Add button below to add one.' : '') + '</td></tr>';
+        rows = '<tr><td colspan="' + cols + '" class="nvt-empty">No ' + title + (/NOV$/.test(title) ? '' : ' NOV') + ' recorded.' + (ed ? ' Use the Add button below to add one.' : '') + '</td></tr>';
     }
     novs.forEach(function(nov, i) {
         var vs = nov.violations || [];
@@ -787,25 +787,25 @@ window.novSectionHtml = function(c) {
             var stc = ed ? '<select onchange="' + c.h.viol(i, j, 'status') + '">' + ['Open', 'Closed'].map(function(o) { return '<option value="' + o + '"' + (vst === o ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>'
                          : '<span class="status-' + (vst === 'Closed' ? 'closed' : 'open') + '">' + vst + '</span>';
             return '<tr><td>' + law + '</td><td>' + stc + '</td>'
-                + (ed ? '<td style="text-align:center;"><button type="button" class="nvt-btn del" title="Remove violation" onclick="' + c.h.delViol(i, j) + '"><i class="fas fa-times"></i></button></td>' : '') + '</tr>';
+                + (ed ? '<td style="text-align:center;"><button type="button" class="nvt-btn del" title="Remove violation" onclick="' + c.h.delViol(i, j) + '">Remove</button></td>' : '') + '</tr>';
         }).join('');
         rows += '<tr class="nvt-row' + (isOpen ? ' open' : '') + '" data-key="' + key + '" onclick="novToggleRow(event,\'' + key + '\')">'
             + '<td>' + (i + 1) + '</td><td>' + cDate1 + '</td><td>' + cDate2 + '</td><td>' + cBody + '</td><td>' + cRef + '</td>'
             + '<td>' + (vs.length ? vs.length + ' violation' + (vs.length === 1 ? '' : 's') + ', ' + openN + ' open' : '<span class="nvt-none">None yet</span>') + '</td>'
             + '<td><span class="nvs-chip ' + st[0] + '">' + st[1] + '</span></td>'
-            + (ed ? '<td><button type="button" class="nvt-btn del" onclick="' + c.h.delNov(i) + '"><i class="fas fa-trash"></i> NOV</button></td>' : '')
-            + '<td style="width:28px;"><i class="fas fa-chevron-down nvt-chev"></i></td></tr>'
+            + (ed ? '<td><button type="button" class="nvt-btn del" onclick="' + c.h.delNov(i) + '">Delete NOV</button></td>' : '')
+            + '<td class="nvt-more"></td></tr>'
             + '<tr class="nvt-det' + (isOpen ? '' : ' nvt-hide') + '"><td colspan="' + cols + '"><div class="nvt-in">'
-            + (vs.length ? '<table class="nvt-v"><thead><tr><th>' + c.lawHead + '</th><th>Status</th>' + (ed ? '<th></th>' : '') + '</tr></thead><tbody>' + vrows + '</tbody></table>' : '<div class="nvt-none">No violations yet.</div>')
-            + (ed ? '<div style="margin-top:8px;"><button type="button" class="nvt-btn" onclick="' + c.h.addViol(i) + '"><i class="fas fa-plus"></i> Violation</button></div>' : '')
+            + (vs.length ? '<table class="nvt-v no-tbl-theme"><thead><tr><th>' + c.lawHead + '</th><th>Status</th>' + (ed ? '<th></th>' : '') + '</tr></thead><tbody>' + vrows + '</tbody></table>' : '<div class="nvt-none">No violations yet.</div>')
+            + (ed ? '<div style="margin-top:8px;"><button type="button" class="nvt-btn" onclick="' + c.h.addViol(i) + '">Add violation</button></div>' : '')
             + '</div></td></tr>';
     });
     return '<div class="nvs">'
-        + '<div class="nov-modal-sec-hdr ' + c.hdrClass + '" onclick="' + c.toggle + '(\'' + c.secId + '\')">'
+        + '<div class="nov-modal-sec-hdr ' + c.hdrClass + '">'
         + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span class="nvs-title">' + title + '</span>' + chips + '</div>'
-        + '<i id="' + c.secId + '-icon" class="fas fa-chevron-down" style="font-size:0.7rem;color:#888;transition:transform 0.3s;"></i></div>'
+        + '</div>'
         + '<div id="' + c.secId + '-content" class="nov-modal-sec-content" style="max-height:9999px;"><div style="overflow-x:auto;">'
-        + '<table class="nvt"><thead><tr><th>NOV #</th><th>Date issued</th><th>Date received</th><th>Issuing body</th><th>Reference no.</th><th>Violations</th><th>Status</th>' + (ed ? '<th></th>' : '') + '<th></th></tr></thead><tbody>' + rows + '</tbody></table>'
+        + '<table class="nvt no-tbl-theme"><thead><tr><th>NOV #</th><th>Date issued</th><th>Date received</th><th>Issuing body</th><th>Reference no.</th><th>Violations</th><th>Status</th>' + (ed ? '<th></th>' : '') + '<th></th></tr></thead><tbody>' + rows + '</tbody></table>'
         + '</div></div></div>';
 };
 function safetyViewAwardDetail(id) {

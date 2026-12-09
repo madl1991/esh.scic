@@ -514,13 +514,13 @@ function renderTabulation() {
             let html = '';
 
             html += window.novBanner({
-                icon: 'hardhat', title: 'OSH REGULATORY ISSUED NOV',
-                sub: 'Notices of Violation — ' + window.icon("dot-red") + ' NCR (Client/SCIC Audit) and ' + window.icon("dot-orange") + ' External NOV (Regulatory Bodies)',
+                flat: true, icon: 'hardhat', title: 'OSH REGULATORY ISSUED NOV',
+                sub: 'Notices of Violation — NCR (Client/SCIC Audit) and External NOV (Regulatory Bodies)',
                 stats: [
-                    { label: 'Total NOV',        value: _gtTotal,  sub: _gtInt + ' NCR &bull; ' + _gtExt + ' ext', tone: 'ok',   icon: 'file'   },
-                    { label: 'Open NOV',         value: _gtOpen,   tone: 'bad', icon: 'unlock' },
-                    { label: 'Closed NOV',       value: _gtClosed, tone: 'ok',  icon: 'ok'     },
-                    { label: 'Total Violations', value: _gtViol,   sub: _gtViolOpen + ' open &bull; ' + _gtViolClosed + ' closed', tone: 'viol', icon: 'list' }
+                    { label: 'Total NOV',        value: _gtTotal,  sub: _gtInt + ' NCR &bull; ' + _gtExt + ' ext', tone: 'plain',   icon: 'file'   },
+                    { label: 'Open violations', value: _gtOpen,   tone: 'bad', icon: 'unlock' },
+                    { label: 'Closed violations',       value: _gtClosed, tone: 'ok',  icon: 'ok'     },
+                    { label: 'Total violations', value: _gtViol,   tone: 'plain', icon: 'list' }
                 ]
             });
 
@@ -536,6 +536,16 @@ function renderTabulation() {
                 // Region totals
                 let regTotal=0, regOpen=0, regClosed=0;
                 regProjs.forEach(p => { const s=_oshNovSummary(p); regTotal+=s.total; regOpen+=s.open; regClosed+=s.closed; });
+                // CORPORATE has one project only: the banner itself is the row (no separate project row)
+                if (reg === 'CORPORATE' && regProjs.length === 1) {
+                    const _p = regProjs[0], _pn = _p.name.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+                    html += `<div class="nov-region-card">${window.regionBanner({ id: `osh-nov-region-banner-${safeReg}`, reg: reg, onclick: `window.openOshNovModal('${_pn}')`, cls: 'rb-single', collapsed: false, editable: canEdit, style: 'margin:0;',
+                        right: `<span class="rbadge rbadge-nov">${regTotal} NOV</span>`
+                            + (regOpen>0?`<span class="rbadge rbadge-open">${regOpen} Open</span>`:'')
+                            + (regClosed>0?`<span class="rbadge rbadge-closed">${regClosed} Closed</span>`:'') })}</div>`;
+                    return;
+                }
+
 
 
                 html += `<div class="nov-region-card">
@@ -556,7 +566,6 @@ function renderTabulation() {
                     const scoreLabel = s.total === 0 ? '0 NOV' : `${s.total} NOV`;
 
                     html += `<div class="nov-proj-row" onclick="window.openOshNovModal('${pnSafe}')">
-                        <span style="background:#1b5e20;color:white;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:0.65rem;font-weight:800;flex-shrink:0;">${idx+1}</span>
                         <div style="flex:1;min-width:0;">
                             <div style="font-size:0.73rem;font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${isWS?'opacity:0.7;':''}">${window._dispProjName(p.name)}${projStatusBadge(p)}</div>
                             <div style="font-size:0.62rem;color:#888;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${reg === 'CORPORATE' ? 'SCIC Head Office' : reg === 'PLANT OPERATIONS' ? (p.location || 'Plant Facility') : (p.address || 'Project Address')}</div>
@@ -620,21 +629,20 @@ function renderTabulation() {
             const modal = document.createElement('div');
             modal.id = 'osh-nov-modal';
             window.eshMountModal(modal, {
-                id: 'osh-nov-modal', icon: 'fa-hard-hat', width: 'min(1300px,98vw)',
+                id: 'osh-nov-modal', noIcon: true, cls: 'nov-flat', width: 'min(1300px,98vw)',
                 title: `OSH NOV — <span style="color:#2e7d32;">${p.name}</span>${isWS ? ' ' + statusBadge('work-stoppage') : ''}`,
                 sub: `${p.region} &nbsp;·&nbsp; ${totalNov} NOV total &nbsp;·&nbsp; <span style="color:#c62828;">${totalOpen} open violations</span> &nbsp;·&nbsp; <span style="color:#2e7d32;">${totalClosed} closed</span>`,
-                body: `<div style="background:#f1f8e9;border-bottom:1px solid #c8e6c9;padding:6px 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                    <span style="font-size:0.63rem;color:#2e7d32;font-weight:600;"><i class="fas fa-hard-hat" style="margin-right:4px;"></i>OSH REGULATORY ISSUED NOV</span>
-                    ${!canEdit?('<span style="font-size:0.6rem;color:#e65100;"><i class="fas fa-lock" style="margin-right:4px;"></i>View Only — Press ' + window.icon("edit") + ' Edit button to enable editing</span>'):''}
-                    <button type="button" class="nvt-btn" style="margin-left:auto;" data-all="0" onclick="novExpandAll('osh-nov-modal',this)">Expand all</button>
-                </div>
-                <div style="padding:16px 20px;">
+                body: `<div class="nvm-bar">
+                            ${!canEdit?'<span class="nvm-vo">View only. Press the Edit button to enable editing.</span>':''}
+                            <button type="button" class="nvt-btn" style="margin-left:auto;" data-all="0" onclick="novExpandAll('osh-nov-modal',this)">Expand all</button>
+                        </div>
+                        <div style="padding:16px 20px;">
                     ${buildNovTable('internal','INTERNAL NOV','🔴','internal-hdr',OSH_NOV_INTERNAL_BODIES)}
                     ${buildNovTable('external','EXTERNAL NOV','🟠','external-hdr',OSH_NOV_EXTERNAL_BODIES)}
                 </div>
                 `,
-                foot: (state.isEditing && canEdit) ? `<button class="osh-nov-add-btn" onclick="addOshNovEntry('${pnSafe}','internal');window.openOshNovModal('${pnSafe}')"><i class="fas fa-plus"></i> Add Internal NOV</button>
-<button class="osh-nov-add-btn external-btn" onclick="addOshNovEntry('${pnSafe}','external');window.openOshNovModal('${pnSafe}')"><i class="fas fa-plus"></i> Add External NOV</button>` : ''
+                foot: (state.isEditing && canEdit) ? `<button class="osh-nov-add-btn" onclick="addOshNovEntry('${pnSafe}','internal');window.openOshNovModal('${pnSafe}')">Add Internal NOV</button>
+<button class="osh-nov-add-btn external-btn" onclick="addOshNovEntry('${pnSafe}','external');window.openOshNovModal('${pnSafe}')">Add External NOV</button>` : ''
             });
         };
 
