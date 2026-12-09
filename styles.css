@@ -1459,21 +1459,6 @@
         .pdf-upload-btn i {
             font-size: 0.8rem;
         }
-        .pdf-view-btn {
-            padding: 6px 12px;
-            background: #2e7d32;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 0.7rem;
-            font-weight: 500;
-            display: inline-flex;
-            align-items: center;
-            gap: 5px;
-            text-decoration: none;
-            transition: background 0.2s;
-        }
         .pdf-delete-btn {
             padding: 6px 10px;
             background: #d32f2f;
@@ -2607,7 +2592,7 @@ td.average-cell {
             background: rgba(76, 175, 80, 0.2);
         }
         
-        .pdf-view-btn, .pdf-delete-btn {
+        .pdf-delete-btn {
             background: none;
             border: none;
             cursor: pointer;
@@ -2618,8 +2603,21 @@ td.average-cell {
         }
         
         .pdf-view-btn {
-            color: #1976D2;
+            background: none;
+            border: none;
+            padding: 2px 4px;
+            color: #2e7d32;
+            font-size: 0.75rem;
+            font-weight: 500;
+            cursor: pointer;
+            text-decoration: none;
         }
+        .pdf-view-btn i { display: none; }
+        .pdf-view-btn:hover { text-decoration: underline; color: #1b5e20; }
+        .pdf-view-btn:focus-visible { outline: 2px solid rgba(46,125,50,.4); outline-offset: 2px; border-radius: 3px; }
+        .pdf-view-btn:has(i.fa-eye) { border-radius: 4px; padding: 3px 7px; color: #1976D2; }
+        .pdf-view-btn:has(i.fa-eye) i { display: inline; color: inherit; }
+        .pdf-view-btn:has(i.fa-eye):hover { background: rgba(25,118,210,.1); color: #1976D2; text-decoration: none; }
         
         
         
@@ -4290,7 +4288,10 @@ body.dark-mode .backup-status.error {color:#e47777}
 body.dark-mode .backup-status.info {color:#70a9eb}
 body.dark-mode td.ytd-cell {background:#5e581f !important;color:#ebaa70}
 body.dark-mode td.average-cell {background:#4a4a1f !important}
-body.dark-mode .pdf-view-btn {color:#70aeeb}
+body.dark-mode .pdf-view-btn {color:#81c784}
+body.dark-mode .pdf-view-btn:hover {color:#a5d6a7}
+body.dark-mode .pdf-view-btn:has(i.fa-eye) {color:#70aeeb}
+body.dark-mode .pdf-view-btn:has(i.fa-eye):hover {background:rgba(112,174,235,.15);color:#70aeeb}
 body.dark-mode .pdf-delete-btn {color:#e37878}
 body.dark-mode .chart-box h3 {color:#88dd8e}
 body.dark-mode .loading-spinner {border-top-color:#3d3d3d}
@@ -7093,6 +7094,47 @@ body.dark-mode .nvt tr.nvt-det > td { background:rgba(255,255,255,0.03); }
 body.dark-mode .nvt tr.nvt-row td:first-child { color:#66bb6a; }
 body.dark-mode .nov-modal-sec-hdr.internal-hdr { background:#3a2d1c; }
 body.dark-mode .nov-modal-sec-hdr.external-hdr { background:#3a2230; }
+/* ── NOV modals: flat layout (OSH + ENVI) ── no icons, no boxed sections, no table inside table */
+.nvm-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:6px 20px 0; }
+.nvm-vo { font-size:0.7rem; color:#e65100; }
+.nvs { border:0; border-radius:0; overflow:visible; margin-bottom:18px; }
+.nvs .nov-modal-sec-hdr, .nvs .nov-modal-sec-hdr.internal-hdr, .nvs .nov-modal-sec-hdr.external-hdr { background:transparent; padding:0 0 6px; cursor:default; }
+.nvs-title { font-size:0.88rem; }
+.nvt th { background:rgba(0,0,0,0.03); border-bottom:1px solid var(--border-color); }
+.nvt td { border-bottom:0; }
+.nvt tr.nvt-row:nth-child(4n+1) td { background:rgba(0,0,0,0.03); }
+.nvt tr.nvt-row:hover td { background:rgba(46,125,50,0.07); }
+.nvt td.nvt-more { width:64px; text-align:right; color:#2e7d32; font-weight:600; font-size:0.74rem; white-space:nowrap; }
+.nvt td.nvt-more::before { content:'Details'; }
+.nvt tr.open td.nvt-more::before { content:'Hide'; }
+.nvt .nvt-in { padding:8px 14px 12px 40px; }
+.nvt-v { border:0; border-radius:0; background:transparent; }
+.nvt-v th { background:transparent; border-bottom:0; padding:0 10px 4px 0; }
+.nvt-v td { padding:5px 10px 5px 0; border-top:1px dashed var(--border-color); }
+body.dark-mode .nvt th, body.dark-mode .nvt tr.nvt-row:nth-child(4n+1) td { background:rgba(255,255,255,0.04); }
+body.dark-mode .nvt tr.nvt-row:hover td { background:rgba(102,187,106,0.10); }
+body.dark-mode .nvt td.nvt-more { color:#66bb6a; }
+body.dark-mode .nvt-v th { background:transparent; }
+body.dark-mode .nov-modal-sec-hdr.internal-hdr, body.dark-mode .nov-modal-sec-hdr.external-hdr { background:transparent; }
+.mdl.nov-flat .mdl-body { margin:0; background:transparent; border:0; border-radius:0; }
+.mdl.nov-flat .nvt td { color:var(--text-primary); }
+.mdl.nov-flat .nvt td.nvt-more { color:#2e7d32; }
+body.dark-mode .mdl.nov-flat .nvt td.nvt-more { color:#66bb6a; }
+/* ── NOV banner (OSH + ENVI): flat divider strip, no icons ── */
+.esh-ban.flat .esh-ban-h { padding:12px 18px 10px; }
+.esh-ban.flat .esh-ban-s { font-size:.9rem; font-weight:700; color:var(--text-primary); }
+.esh-ban.flat .esh-ban-g { display:flex; flex-wrap:wrap; gap:0; margin:0 18px 8px; padding:0; border-top:1px solid var(--border-color); }
+.esh-ban.flat .esh-stat { flex:1; min-width:140px; background:transparent; border:0; border-left:1px solid var(--border-color); border-radius:0; padding:12px 16px; color:var(--text-secondary); }
+.esh-ban.flat .esh-stat:first-child { border-left:0; padding-left:0; }
+.esh-ban.flat .esh-stat-l { font-size:.62rem; letter-spacing:.05em; color:var(--text-secondary); }
+.esh-ban.flat .esh-stat-n { font-size:1.6rem; line-height:1.1; margin-top:3px; color:var(--text-primary); }
+.esh-ban.flat .esh-stat.bad .esh-stat-n { color:var(--c-bad); }
+.esh-ban.flat .esh-stat.ok .esh-stat-n { color:var(--c-ok); }
+.esh-ban.flat .esh-stat-s { font-size:.68rem; color:var(--text-secondary); }
+/* Single-project region (CORPORATE): the banner is the row. Chevron points right, like a project row. */
+.region-banner.rb-single { cursor:pointer; }
+.nov-region-card > .region-banner.rb-single { border-radius:10px; }
+.region-banner.rb-single .region-toggle-icon { display:none !important; }
 
 
 /* ============================================================
@@ -11998,3 +12040,15 @@ html body #compliance-gap-section .cga-card:hover {
 html body #compliance-gap-section .cga-card:active {
     box-shadow: inset 4px 4px 8px var(--ng-dark), inset -4px -4px 8px var(--ng-light) !important;
 }
+
+/* CSHP, DOLE Registration, DOE Permit: row hover is one color on every cell.
+   The generic table theme rule (not(#u1) not(#u2)) forces a white cell background and beat the old hover rules,
+   so only the project cell turned green. Same :not(#id) trick as the audit table rule above to win over it.
+   Rows with a missing date/permit stay red on hover (a bit darker). */
+html body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .hl-tbl.got-tbl:has(.pdf-view-btn, .pdf-upload-btn, .pdf-file-info) tbody tr:hover td { background: var(--row-hover) !important; }
+html body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .hl-tbl.got-tbl:has(.pdf-view-btn, .pdf-upload-btn, .pdf-file-info) tbody tr.dp-gap:hover td,
+html body:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .hl-tbl.got-tbl:has(.pdf-view-btn, .pdf-upload-btn, .pdf-file-info) tbody tr[style*="ffcdd2"]:hover td { background: #ffb8c0 !important; }
+html body.dark-mode:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .hl-tbl.got-tbl:has(.pdf-view-btn, .pdf-upload-btn, .pdf-file-info) tbody tr.dp-gap:hover td,
+html body.dark-mode:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e) .hl-tbl.got-tbl:has(.pdf-view-btn, .pdf-upload-btn, .pdf-file-info) tbody tr[style*="ffcdd2"]:hover td { background: #6b2429 !important; }
+/* Same row height whether the PDF cell has a View button or only "No PDF" text */
+.hl-tbl.got-tbl:has(.pdf-view-btn, .pdf-upload-btn, .pdf-file-info) tbody td { height: 36px; box-sizing: border-box; }
