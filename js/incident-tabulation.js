@@ -356,7 +356,7 @@ async function saveSafetyAlert(alert) {
 window.saveSafetyAlert = saveSafetyAlert;
 
 async function deleteSafetyAlert(id) {
-    if (!canManageSafety()) { showToast('Switch to Edit Mode to delete a Safety Alert.', 'error'); return; }
+    if (!canManageSafety()) { showToast('Switch to Edit Mode to delete an ESH Alert.', 'error'); return; }
     await window.firebase.deleteDoc(window.firebase.doc(safetyAlertsColRef(), id));
 }
 window.deleteSafetyAlert = deleteSafetyAlert;
@@ -1130,7 +1130,7 @@ function renderSafetyAlertAwardPanel() {
     // ── LEFT: Safety Alert list ──
     const topAlerts = alerts.slice(0, 5); // 5 (was 8) so the Latest incidents list fits below
     const alertsListHtml = topAlerts.length === 0
-        ? `<div class="saw-empty">No safety alerts yet.</div>`
+        ? `<div class="saw-empty">No ESH alerts yet.</div>`
         : topAlerts.map(function(a, i) {
             const thumb = safetyAlertThumbUrl(a);
             const fileIcon = a.fileType === 'pdf' ? 'fa-file-pdf' : 'fa-file-word';
@@ -1153,7 +1153,7 @@ function renderSafetyAlertAwardPanel() {
     const alertsCol = `
       <section class="saw-panel hm-alert">
         <div class="sec-head">
-            <div class="sec-head-title">Safety alert</div>
+            <div class="sec-head-title">ESH alert</div>
             ${topAlerts.length > 0 ? `<span class="sec-head-side">${topAlerts.length} latest</span>` : ''}
         </div>
         <div class="saw-alert-list">${alertsListHtml}</div>
@@ -1261,7 +1261,7 @@ function renderSafetyAlertsPage() {
     if (all.length === 0) {
         body = `<div style="padding:60px 20px;text-align:center;color:var(--text-secondary);">
             <i class="fas fa-triangle-exclamation" style="font-size:2.2rem;color:#c5cdc8;"></i>
-            <div style="margin-top:10px;font-size:0.85rem;">No safety alerts yet.</div>
+            <div style="margin-top:10px;font-size:0.85rem;">No ESH alerts yet.</div>
         </div>`;
     } else {
         body = REGIONS.concat(groups['CORPORATE'].length ? ['CORPORATE'] : []).map(function(reg) {
@@ -1270,7 +1270,7 @@ function renderSafetyAlertsPage() {
             const badges = '<span class="rbadge rbadge-count">' + items.length + ' ALERT' + (items.length !== 1 ? 'S' : '') + '</span>';
             const inner = items.length
                 ? '<div class="sa-list">' + items.map(function(a) { return safetyAlertCardHtml(a, canManage); }).join('') + '</div>'
-                : '<div style="padding:18px;text-align:center;color:var(--text-secondary);font-size:0.76rem;font-style:italic;">No safety alerts for this region.</div>';
+                : '<div style="padding:18px;text-align:center;color:var(--text-secondary);font-size:0.76rem;font-style:italic;">No ESH alerts for this region.</div>';
             // Default: all regions closed; keeps whatever the user toggled open/closed
             const collapsed = (id in window._rsCollapsed) ? window._rsCollapsed[id] : true;
             return window.regionSection({ id: id, reg: reg, badges: badges, body: inner, collapsed: collapsed, editable: canManage });
@@ -1279,7 +1279,7 @@ function renderSafetyAlertsPage() {
 
     view.innerHTML = `
     ${canManage ? `<div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-bottom:16px;">
-        <button class="mdl-btn primary" onclick="safetyOpenAlertForm()"><i class="fas fa-plus"></i> New Safety Alert</button>
+        <button class="mdl-btn primary" onclick="safetyOpenAlertForm()"><i class="fas fa-plus"></i> New ESH Alert</button>
     </div>` : ''}
     ${body}`;
 }
@@ -1307,7 +1307,7 @@ function safetyDeleteAlertConfirm(id) {
     if (!alert) return;
     const modal = document.createElement('div');
     modal.id = 'safety-delete-confirm-overlay';
-    window.eshMountModal(modal, { id: 'safety-delete-confirm-overlay', icon: 'fa-triangle-exclamation', width: 420, title: 'Delete this safety alert?',
+    window.eshMountModal(modal, { id: 'safety-delete-confirm-overlay', icon: 'fa-triangle-exclamation', width: 420, title: 'Delete this ESH alert?',
         body: `<div style="padding:16px 18px;font-size:0.8rem;color:var(--text-secondary);">"${(alert.title||'Untitled Alert').replace(/</g,'&lt;')}" will be permanently deleted. This cannot be undone.</div>`,
         foot: `<button class="mdl-btn neutral" onclick="eshCloseModal('safety-delete-confirm-overlay')">Cancel</button><button class="mdl-btn danger" onclick="deleteSafetyAlert('${id}');eshCloseModal('safety-delete-confirm-overlay');">Delete</button>` }, '10000');
 }
@@ -1642,7 +1642,7 @@ function safetyHandleAlertFileSelect(inputEl) {
 window.safetyHandleAlertFileSelect = safetyHandleAlertFileSelect;
 
 function safetyOpenAlertForm(existing) {
-    if (!canManageSafety()) { showToast('Switch to Edit Mode to post a Safety Alert.', 'error'); return; }
+    if (!canManageSafety()) { showToast('Switch to Edit Mode to post an ESH Alert.', 'error'); return; }
     window._safetyAlertPendingFile = null;
 
     const today = new Date().toISOString().slice(0,10);
@@ -1770,7 +1770,7 @@ async function safetySubmitAlert() {
         });
         window._safetyAlertPendingFile = null;
         document.getElementById('safety-alert-modal-overlay').remove();
-        showToast(isEditId ? 'Safety Alert updated.' : 'Safety Alert published.', 'success');
+        showToast(isEditId ? 'ESH Alert updated.' : 'ESH Alert published.', 'success');
     } catch(e) {
         showToast('Failed to save alert: ' + e.message, 'error');
         btn.disabled = false; btn.textContent = isEditId ? 'Save Changes' : 'Publish Alert';
