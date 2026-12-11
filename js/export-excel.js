@@ -1328,7 +1328,7 @@ async function exportCurrentTabToExcel() {
                     const cl=_ps.length<2?(e.incidentClassification||''):_ps.map(function(pp,i){return (i+1)+') '+(pp.incidentClassification||'');}).join(' | ');
                     const _isLta=_ps.some(function(pp){return pp.incidentClassification==='LTA';});
                     const _isFat=_ps.some(function(pp){return pp.incidentClassification==='Fatality';});
-                    const dr=ws.addRow([rowNum++,proj.name||'',e.aiirNo||'',e.dateOfAccident||'',cl,_jn(function(pp){return pp.injuredPersonName||'';}),nat,bpa,cai,agi,getDl(e),(e.rootCause||'').substring(0,200)]);
+                    const dr=ws.addRow([rowNum++,proj.name||'',e.aiirNo||'',e.dateOfAccident||'',cl,_jn(function(pp){return (pp.injuredPersonName||'')+(pp.injuredPersonAge?', '+pp.injuredPersonAge:'');}),nat,bpa,cai,agi,getDl(e),(e.rootCause||'').substring(0,200)]);
                     dr.height=16;
                     dr.getCell(1).font={size:9,name:'Calibri'}; dr.getCell(1).alignment={vertical:'middle',horizontal:'center'};
                     dr.getCell(2).font={bold:true,size:9,name:'Calibri'}; dr.getCell(2).alignment={vertical:'middle'};
@@ -1538,6 +1538,123 @@ async function exportCurrentTabToExcel() {
         agWs.getColumn(1).width = 52;
         for (let ci = 2; ci <= agCols; ci++) agWs.getColumn(ci).width = ci === agCols ? 10 : 8;
         agWs.views = [{ state: 'frozen', ySplit: 2, activeCell: 'A3' }];
+
+        // ── Sheets 5-8: Injured persons, Age Bracket, Position, Nature of Injury ──
+        // One row per injured person (ltaEntryPersons). Rows with no actual person (blank, N/A, None, All Employee) are skipped.
+        // Age comes from the Age field; for old entries it is read from the end of the name (e.g. "Juan dela Cruz, 35").
+        // Classification keys are compared lowercase without trailing 's' (registry uses "Dangerous Occurrence", "High-Potential Incident")
+        const ipCls  = ['fatality','lta','medical treatment','first aid','high-potential incident','dangerous occurrence','near mis'];
+        const ipClsH = ['FATALITY','LTA','MEDICAL TREATMENT','FIRST AID','HIGH-POTENTIAL','DANGEROUS OCC.','NEAR MISS','OTHERS'];
+        function _ipClsIdx(c) { const k = String(c || '').trim().toLowerCase().replace(/s$/, ''); const i = ipCls.indexOf(k); return i < 0 ? ipCls.length : i; }
+        const ipBrk  = ['Below 18','18-24','25-34','35-44','45-54','55 and above','To be updated','Not stated'];
+        function _ipList(v, other) {
+            const a = Array.isArray(v) ? v : (v ? String(v).split(',').map(function(s){ return s.trim(); }) : []);
+            return a.filter(function(s){ return s && !/^(n\/?a|none)$/i.test(s); }).map(function(s){ return window._ltaCbLabel ? window._ltaCbLabel(s, other) : s; });
+        }
+        function _ipAge(name) {
+            const m = String(name || '').match(/(\d{1,3})\s*(?:y\/?o|yrs?\.?(?:\s+old)?|years?(?:\s+old)?)?\s*\)?\s*$/i);
+            const n = m ? parseInt(m[1]) : NaN;
+            return (n >= 10 && n <= 90) ? n : null;
+        }
+        function _ipBracket(age) {
+            if (age === null) return 'Not stated';
+            if (age < 18) return 'Below 18'; if (age <= 24) return '18-24'; if (age <= 34) return '25-34';
+            if (age <= 44) return '35-44';   if (age <= 54) return '45-54'; return '55 and above';
+        }
+        function _ipPos(s) {
+            let t = String(s || '').replace(/\s+/g, ' ').trim();
+            if (/^(n\/?a|none)$/i.test(t)) t = '';
+            // "Mason / carpenter" and "Carpenter/Mason" -> one label: trim each part, sort parts, Title Case
+            if (t.indexOf('/') >= 0) t = t.split('/').map(function(x){ return x.trim().toLowerCase(); }).filter(Boolean).sort().join('/');
+            // Title Case each word; short all-caps words (TMX, LHD) stay as acronyms
+            return t ? t.replace(/[A-Za-z]+/g, function(w){ return /^[A-Z]{2,4}$/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); }) : 'Not stated';
+        }
+        const ipRows = [];
+        projs.forEach(function(proj) {
+            ((proj.vals && proj.vals['lta-registry_entries']) || []).forEach(function(e) {
+                if (typeof _ltaEntryInSelectedYear === 'function' && !_ltaEntryInSelectedYear(e)) return;
+                const facs = ['PEOPLE','EQUIPMENT','MATERIALS','ENVIRONMENT','ORGANIZATIONAL'].flatMap(function(c){ return Array.isArray(e['factor_' + c]) ? e['factor_' + c] : []; });
+                if (e.factorSubItem && facs.indexOf(e.factorSubItem) < 0) facs.push(e.factorSubItem);
+                const ps = (typeof window.ltaEntryPersons === 'function') ? window.ltaEntryPersons(e) : [e];
+                ps.forEach(function(pp) {
+                    // Skip rows with no actual person: blank, N/A, None, or "All Employee"
+                    const pn = String((pp && pp.injuredPersonName) || '').replace(/[|]/g, '').trim();
+                    if (!pn || /^(n\/?a|none|all employees?)$/i.test(pn)) return;
+                    // Age: separate Age field first; old entries still have the age at the end of the name
+                    const _sp = window._ltaSplitNameAge ? window._ltaSplitNameAge(pp.injuredPersonName, pp.injuredPersonAge) : { name: pp.injuredPersonName || '', age: '' };
+                    const age = _sp.age ? parseInt(_sp.age) : _ipAge(pp.injuredPersonName);
+                    const tbu = !!pp.injuredPersonAgeTBU && age === null;
+                    ipRows.push({ proj: proj.name || '', region: proj.region || '', aiir: e.aiirNo || '', date: e.dateOfAccident || e.dateReported || '',
+                        cls: pp.incidentClassification || e.incidentClassification || '', name: _sp.name || '',
+                        age: age, tbu: tbu, brk: tbu ? 'To be updated' : _ipBracket(age), pos: _ipPos(pp.occupation), dateSrc: e.dateOfAccident ? '' : (e.dateReported ? ' (reported)' : ''),
+                        nat: _ipList(pp.natureOfInjury), mech: _ipList(pp.causeOfInjury, pp.causeOfInjuryOther),
+                        agent: _ipList(pp.agentOfInjury, pp.agentOfInjuryOther), facs: facs });
+                });
+            });
+        });
+        ipRows.sort(function(a, b){ return String(a.date).localeCompare(String(b.date)); });
+
+        const ipWs   = wb.addWorksheet('Injured Persons');
+        const ipCols = 14;
+        _xTitle(ipWs, 'INJURED PERSONS — ' + year, ipCols);
+        const ipHdr = ipWs.addRow(['#','PROJECT','REGION','AIIR NO.','DATE OF ACCIDENT','CLASSIFICATION','INJURED PERSON','AGE','AGE BRACKET','POSITION','NATURE OF INJURY','MECHANISM','AGENT OF INJURY','CONTRIBUTING FACTORS']);
+        ipHdr.height = 22; ipHdr.eachCell(_xHdr);
+        ipRows.forEach(function(r, i) {
+            const dr = ipWs.addRow([i + 1, r.proj, r.region, r.aiir, r.date ? r.date + r.dateSrc : 'Not stated', r.cls, r.name, r.age === null ? (r.tbu ? 'To be updated' : '') : r.age, r.brk, r.pos,
+                r.nat.join(', '), r.mech.join(', '), r.agent.join(', '), r.facs.join(', ')]);
+            dr.height = 16;
+            for (let ci = 1; ci <= ipCols; ci++) _xData(dr.getCell(ci), [1,5,8].indexOf(ci) >= 0 ? 'center' : 'left');
+            if (i % 2 === 0) _xAlt(dr, ipCols);
+        });
+        [5,30,16,12,14,18,28,7,13,24,30,30,30,45].forEach(function(w, i){ ipWs.getColumn(i + 1).width = w; });
+        ipWs.views = [{ state: 'frozen', ySplit: 2, activeCell: 'A3' }];
+
+        // Count sheet: rows = values, cols = classification + total (one count per person per value)
+        function _ipCountSheet(name, title, label, getVals, order) {
+            const cnt = {};
+            ipRows.forEach(function(r) {
+                const col = _ipClsIdx(r.cls);
+                const vals = getVals(r); (vals.length ? Array.from(new Set(vals)) : ['Not stated']).forEach(function(v) {
+                    if (!cnt[v]) cnt[v] = new Array(ipClsH.length).fill(0);
+                    cnt[v][col]++;
+                });
+            });
+            const keys = order ? order.filter(function(k){ return cnt[k]; })
+                : Object.keys(cnt).sort(function(a, b){
+                    if (a === 'Not stated') return 1; if (b === 'Not stated') return -1;
+                    const d = cnt[b].reduce(function(s,v){return s+v;},0) - cnt[a].reduce(function(s,v){return s+v;},0);
+                    return d || a.localeCompare(b); });
+            const ws = wb.addWorksheet(name);
+            const cols = ipClsH.length + 2;
+            _xTitle(ws, title + ' — ' + year, cols);
+            const h = ws.addRow([label, ...ipClsH, 'TOTAL']); h.height = 22; h.eachCell(_xHdr);
+            const grand = new Array(ipClsH.length).fill(0);
+            keys.forEach(function(k, i) {
+                const tot = cnt[k].reduce(function(s, v){ return s + v; }, 0);
+                cnt[k].forEach(function(v, j){ grand[j] += v; });
+                const dr = ws.addRow([k, ...cnt[k], tot]); dr.height = 16;
+                dr.getCell(1).font = { bold: true, size: 9, name: 'Calibri' }; dr.getCell(1).alignment = { vertical: 'middle' };
+                for (let ci = 2; ci <= cols; ci++) {
+                    _xData(dr.getCell(ci), 'center');
+                    if (ci === cols && tot > 0) { const c = dr.getCell(ci);
+                        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8F5E9' } };
+                        c.font = { bold: true, size: 9, name: 'Calibri', color: { argb: 'FF1B5E20' } }; }
+                }
+                if (i % 2 === 0) _xAlt(dr, cols);
+            });
+            const gdr = ws.addRow(['TOTAL', ...grand, grand.reduce(function(s, v){ return s + v; }, 0)]); gdr.height = 20;
+            gdr.eachCell(function(c, ci) {
+                c.font = { bold: true, size: 10, name: 'Calibri' };
+                c.alignment = { vertical: 'middle', horizontal: ci === 1 ? 'left' : 'center' };
+                c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + C_TOT_BG } };
+            });
+            ws.getColumn(1).width = 36; for (let ci = 2; ci <= cols; ci++) ws.getColumn(ci).width = 13;
+            ws.views = [{ state: 'frozen', ySplit: 2, activeCell: 'A3' }];
+        }
+        _ipCountSheet('Age Bracket', 'AGE BRACKET OF INJURED PERSONS', 'AGE BRACKET', function(r){ return [r.brk]; }, ipBrk);
+        _ipCountSheet('Position', 'POSITION OF INJURED PERSONS', 'POSITION', function(r){ return r.pos === 'Not stated' ? [] : [r.pos]; });
+        _ipCountSheet('Nature of Injury', 'NATURE OF INJURY', 'NATURE OF INJURY', function(r){ return r.nat; });
+
 
         await _xSave(wb,'tabulation'); return;
     }

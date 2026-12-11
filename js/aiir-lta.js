@@ -68,7 +68,8 @@
 
             const name = _aiirGrab(T, /Employee'?s?’?s? Name\s*:/i, [/Employee No/i, /Age\s*:/i]);
             const age = (_aiirGrab(T, /\bAge\s*:/i, [/Sex/i, /Civil/i]).match(/\d{1,3}/) || [''])[0];
-            if (name) set('injuredPersonName', age ? `${name}, ${age}` : name);
+            if (name) set('injuredPersonName', name);
+            set('injuredPersonAge', age);
             set('occupation', _aiirGrab(T, /Position\s*\/\s*Function\s*:/i, [/Month\/?s? with the Company/i, /Date of Employee/i]));
             set('locationOfIncident', _aiirGrab(T, /Exact Location of the Accident\s*\/?\s*Incident\s*:/i, [/Witnesses or Others/i]));
 
@@ -152,28 +153,28 @@
                 set('factor_PEOPLE', _aiirPickNeg(F.PEOPLE, mp, [
                     [/not aware|unaware|lack of (awareness|training|knowledge)|not (properly )?trained|untrained|no (proper )?training|inadequate training/, 'Lack of Awareness or Training'],
                     [/fatigue|tired|stress|overwork/, 'Fatigue and Stress'],
-                    [/negligen|complacen|careless/, 'Negligence or Complacency'],
-                    [/ignor(ed|ing)|did not follow|not follow(ed|ing)|failed to follow|failure to follow|violat|bypass|disregard/, 'Ignoring Safety Procedures'],
+                    [/negligen|complacen|careless|inadequately performed|not (properly )?(checked|inspected)/, 'Negligence or Complacency'],
+                    [/ignor(ed|ing)|did not follow|not follow(ed|ing)|failed to follow|failure to follow|violat|bypass|disregard|skipped|not (conducted|performed|done)/, 'Ignoring Safety Procedures'],
                     [/distract/, 'Distractions'],
                     [/miscommunicat|poor communication|communication (gap|breakdown|failure)|not communicated/, 'Poor Communication'],
-                    [/improper(ly)? (use|used|handl)|misuse|direct (hand )?contact|wrong (method|tool)|incorrect (use|method)/, 'Improper Use of Equipment'],
-                    [/risk[\s\-]?tak|unsafe act|short[\s\-]?cut/, 'Risk-Taking Behavior']]));
+                    [/improper(ly)? (use|used|handl)|misuse|direct (hand )?contact|wrong (method|tool)|incorrect (use|method)|beyond (the )?rated capacity|overload|exceed\w* (the )?(rated|seating|load) capacity/, 'Improper Use of Equipment'],
+                    [/risk[\s\-]?tak|unsafe act|short[\s\-]?cut|despite (the )?(unsafe|hazard|risk|warning)|continued (to )?operat/, 'Risk-Taking Behavior']]));
                 set('factor_EQUIPMENT', _aiirPickNeg(F.EQUIPMENT, mc, [
-                    [/faulty|defect|malfunction|unprotected|inadequate guard|insufficient (to prevent|guard)|missing guard|guard[^.]{0,40}(gap|missing|inadequate|insufficient)|worn|broken/, 'Faulty Equipment'],
+                    [/faulty|defect|malfunction|unprotected|inadequate guard|insufficient (to prevent|guard)|missing guard|guard[^.]{0,40}(gap|missing|inadequate|insufficient)|worn|broken|loosen|backing out|back-out|wobbl/, 'Faulty Equipment'],
                     [/improper(ly)? (use|used) of tools?|wrong tool|misuse of tools?/, 'Improper Use of Tools'],
                     [/lack of maintenance|poor maintenance|not (properly )?maintained|overdue (pms|maintenance)/, 'Lack of Maintenance'],
                     [/failure to use ppe|without ppe|not wearing ppe|did not wear/, 'Failure to Use PPE'],
                     [/uncalibrated|outdated|not calibrated|expired calibration/, 'Uncalibrated/Outdated Equipment']]));
                 set('factor_MATERIALS', _aiirPickNeg(F.MATERIALS, mt, [
                     [/flammable|toxic/, 'Flammable or Toxic Substances'],[/storage|stored/, 'Improper Storage'],
-                    [/defective material|substandard/, 'Defective Materials'],[/spill|leak/, 'Spills and Leaks']]));
+                    [/defective|substandard|worn[\s\-]?out|damaged/, 'Defective Materials'],[/spill|leak/, 'Spills and Leaks']]));
                 set('factor_ENVIRONMENT', _aiirPickNeg(F.ENVIRONMENT, en, [
                     [/housekeeping|untidy|cluttered/, 'Poor Housekeeping'],[/hazardous substance/, 'Hazardous Substances'],
                     [/weather|\brain|\bwet\b|slippery|typhoon|strong wind/, 'Weather Conditions'],[/ventilation/, 'Inadequate Ventilation'],
                     [/poor lighting|inadequate lighting|insufficient light|too dark/, 'Inadequate Lighting'],[/noise/, 'Excessive Noise'],
                     [/vibration/, 'Excessive Vibration'],[/congested|cramped|limited space|narrow|crowded/, 'Congested Work Areas']]));
                 set('factor_ORGANIZATIONAL', _aiirPickNeg(F.ORGANIZATIONAL, me, [
-                    [/hirac|risk assessment|\bjha\b|hazard (identification|assessment)|did not adequately control|not adequately (identified|controlled|assessed)|inadequate (identification|control|risk)/, 'Inadequate Risk Assessments'],
+                    [/hirac|risk assessment|\bjha\b|hazard (identification|assessment)|did not adequately control|not adequately (identified|controlled|assessed)|inadequate (identification|control|risk)|stability verification|formal (verification|assessment)/, 'Inadequate Risk Assessments'],
                     [/lack of safety training|no safety training|inadequate (safety )?training/, 'Lack of Safety Training'],
                     [/poor supervision|inadequate supervision|no supervision|unsupervised|not supervised/, 'Poor Supervision'],
                     [/deadline|pressure|rush(ed|ing)/, 'Pressure to Meet Deadlines'],
@@ -382,7 +383,7 @@
         function _aiirApplyInjuredPersonRule(res) {
             const cls = res && res.data && res.data.incidentClassification;
             if (!cls || LTA_INJURY_CLASSES.includes(cls)) return res;
-            const keys = ['injuredPersonName', 'occupation', 'natureOfInjury', 'bodyPartsAffected', 'causeOfInjury', 'agentOfInjury', 'injuryType', 'scheduledChargeItem'];
+            const keys = ['injuredPersonName', 'injuredPersonAge', 'occupation', 'natureOfInjury', 'bodyPartsAffected', 'causeOfInjury', 'agentOfInjury', 'injuryType', 'scheduledChargeItem'];
             keys.forEach(k => { delete res.data[k]; });
             res.found = (res.found || []).filter(k => !keys.includes(k));
             res.data.injuredPersonName = 'N/A';
@@ -747,12 +748,29 @@
 
                         <div class="lta-field">
                             <label>Injured Person Name / Age</label>
-                            <div style="display:flex;gap:6px;align-items:center;">
+                            ${(()=>{
+                                const isNA = e.injuredPersonName==='N/A';
+                                const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+                                const na = isNA ? {name:'', age:''} : window._ltaSplitNameAge(e.injuredPersonName, e.injuredPersonAge);
+                                const tbu = !isNA && !!e.injuredPersonAgeTBU && !na.age;
+                                const grey = isNA ? 'background:#f5f5f5;color:#999;font-style:italic;' : '';
+                                return `<div style="display:flex;gap:6px;align-items:center;">
                                 <input type="text" name="ltamod-injuredPersonName" id="ltamod-injperson-${pId}"
-                                    value="${e.injuredPersonName==='N/A'?'':(e.injuredPersonName||'')}"
-                                    ${dis} ${e.injuredPersonName==='N/A'?'placeholder="N/A — Not Applicable"':'placeholder="e.g. Juan dela Cruz, 35"'}
-                                    style="${e.injuredPersonName==='N/A'?'background:#f5f5f5;color:#999;font-style:italic;':''}">
+                                    value="${esc(na.name)}"
+                                    ${dis} ${isNA?'placeholder="N/A — Not Applicable"':'placeholder="e.g. Juan dela Cruz"'}
+                                    style="flex:1;min-width:0;${grey}">
+                                <input type="text" inputmode="numeric" maxlength="2" name="ltamod-injuredPersonAge" id="ltamod-injage-${pId}"
+                                    value="${esc(na.age)}" ${dis} ${isNA?'disabled':''} ${tbu?'readonly':''} placeholder="${isNA?'N/A':(tbu?'TBU':'Age')}"
+                                    oninput="this.value=this.value.replace(/\\D/g,'')"
+                                    style="width:64px;flex:none;text-align:center;${grey}${tbu?'border-style:dashed;opacity:0.65;':''}">
                             </div>
+                            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:2px;text-transform:none;letter-spacing:0;font-weight:500;color:#666;white-space:nowrap;">
+                                <input type="checkbox" name="ltamod-injuredPersonAgeTBU" id="ltamod-injagetbu-${pId}"
+                                    ${tbu?'checked':''} ${dis} ${isNA?'disabled':''}
+                                    style="margin:0;width:14px;height:14px;accent-color:#2e7d32;" onchange="window._ltaAgeTbuToggle(this, document.getElementById('ltamod-injage-${pId}'))">
+                                Age to be updated
+                            </label>`;
+                            })()}
                         </div>
                         <div class="lta-field">
                             <label>Nature of Injury</label>
@@ -1216,7 +1234,20 @@
                 </div>
                 <div class="lta-grid">
                     <div class="lta-field"><label>Injured Person Name / Age</label>
-                        <input type="text" data-pf="injuredPersonName" value="${esc(x.injuredPersonName)}" ${dis} placeholder="e.g. Juan dela Cruz, 35"></div>
+                        ${(()=>{
+                            const na = window._ltaSplitNameAge(x.injuredPersonName, x.injuredPersonAge);
+                            const tbu = !!x.injuredPersonAgeTBU && !na.age;
+                            return `<div style="display:flex;gap:6px;align-items:center;">
+                            <input type="text" data-pf="injuredPersonName" value="${esc(na.name)}" ${dis} placeholder="e.g. Juan dela Cruz" style="flex:1;min-width:0;">
+                            <input type="text" inputmode="numeric" maxlength="2" data-pf="injuredPersonAge" value="${esc(na.age)}" ${dis} ${tbu?'readonly':''} placeholder="${tbu?'TBU':'Age'}"
+                                oninput="this.value=this.value.replace(/\\D/g,'')" style="width:64px;flex:none;text-align:center;${tbu?'border-style:dashed;opacity:0.65;':''}">
+                        </div>
+                        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:2px;text-transform:none;letter-spacing:0;font-weight:500;color:#666;white-space:nowrap;">
+                            <input type="checkbox" data-pf="injuredPersonAgeTBU" ${tbu?'checked':''} ${dis}
+                                style="margin:0;width:14px;height:14px;accent-color:#2e7d32;" onchange="window._ltaAgeTbuToggle(this, this.closest('.lta-field').querySelector('[data-pf=&quot;injuredPersonAge&quot;]'))">
+                            Age to be updated
+                        </label>`;
+                        })()}</div>
                     <div class="lta-field"><label>Occupation</label>
                         <input type="text" data-pf="occupation" value="${esc(x.occupation)}" ${dis} placeholder="e.g. Mason/Carpenter"></div>
                     <div class="lta-field"><label>Incident Classification</label>
@@ -1362,6 +1393,8 @@
                 const cls = q('incidentClassification').value;
                 const p = {
                     injuredPersonName: q('injuredPersonName').value.trim(),
+                    injuredPersonAgeTBU: !!q('injuredPersonAgeTBU').checked,
+                    injuredPersonAge: q('injuredPersonAgeTBU').checked ? '' : q('injuredPersonAge').value.trim(),
                     occupation: q('occupation').value.trim(),
                     incidentClassification: cls,
                     natureOfInjury: vals('ni'),
@@ -1381,6 +1414,27 @@
         };
 
         // Apply / remove "Not Applicable" state for the whole Injured Person section
+        // Old entries keep the age inside the name ("Eric Bueno, 33"). Split it so the Age box is filled;
+        // the clean name and age are saved on the next save. A separate age field always wins.
+        window._ltaSplitNameAge = function(name, age) {
+            name = String(name || ''); age = String(age == null ? '' : age).trim();
+            if (age) return { name: name.trim(), age: age };
+            const m = name.match(/^(.*?\S)[\s,\-–(]*(\d{1,2})\s*(?:y\/?o|yrs?\.?(?:\s+old)?|years?(?:\s+old)?)?\s*\)?\s*$/i);
+            if (m && +m[2] >= 15 && +m[2] <= 80) return { name: m[1].replace(/[\s,\-–]+$/, ''), age: m[2] };
+            return { name: name.trim(), age: '' };
+        };
+        // "Age to be updated" tickbox: ticked = Age box cleared and locked; unticked = Age box open again
+        window._ltaAgeTbuToggle = function(cb, ageInp) {
+            if (!ageInp) return;
+            const on = cb.checked;
+            ageInp.readOnly = on;                       // stays a visible box (disabled looks like plain text in this modal)
+            if (on) ageInp.value = '';
+            ageInp.placeholder = on ? 'TBU' : 'Age';
+            ageInp.style.borderStyle = on ? 'dashed' : '';
+            ageInp.style.opacity = on ? '0.65' : '';
+            if (!on) ageInp.focus();
+        };
+
         window._ltaApplyNAState = function(pId, on, clear) {
             if (clear === undefined) clear = true;
             const inp = document.getElementById('ltamod-injperson-' + pId);
@@ -1390,8 +1444,18 @@
             const grey = on ? '#f5f5f5' : '';
             inp.disabled = on;
             if (on && clear) inp.value = '';
-            inp.placeholder = on ? 'N/A — Not Applicable' : 'e.g. Juan dela Cruz, 35';
+            inp.placeholder = on ? 'N/A — Not Applicable' : 'e.g. Juan dela Cruz';
             inp.style.background = grey; inp.style.color = on ? '#999' : ''; inp.style.fontStyle = on ? 'italic' : '';
+            const age = document.getElementById('ltamod-injage-' + pId);
+            const tbu = document.getElementById('ltamod-injagetbu-' + pId);
+            if (age) {
+                if (on && clear) age.value = '';
+                if (tbu && on && clear) tbu.checked = false;
+                age.disabled = on;
+                age.placeholder = on ? 'N/A' : ((tbu && tbu.checked) ? 'TBU' : 'Age');
+                age.style.background = grey; age.style.color = on ? '#999' : ''; age.style.fontStyle = on ? 'italic' : '';
+            }
+            if (tbu) tbu.disabled = on;
             const occ = modal.querySelector('[name="ltamod-occupation"]');
             if (occ) {
                 occ.disabled = on;
@@ -1573,6 +1637,13 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                     const _bad = Array.from(modal.querySelectorAll('.ltamod-persons-wrap .ltamod-person-card'))
                         .find(c => !(((c.querySelector('[data-pf="injuredPersonName"]') || {}).value) || '').trim());
                     if (_bad) { showToast('Enter the name of each added person, or remove the card.', 'error', 4000); if (modal._ltaGo) modal._ltaGo('Incident Information'); return; }
+                    // Age is required for every named person, unless "Age to be updated" is ticked
+                    const _pid = pName.replace(/[^a-zA-Z0-9]/g,'_');
+                    const _ageBad = (nm, ag, tb) => (nm && nm.value.trim() && !(tb && tb.checked)) ? (!ag || !/^\d{1,2}$/.test(ag.value.trim()) || +ag.value < 15 || +ag.value > 80) : false;
+                    const _mainBad = _ageBad(document.getElementById('ltamod-injperson-' + _pid), document.getElementById('ltamod-injage-' + _pid), document.getElementById('ltamod-injagetbu-' + _pid));
+                    const _cardBad = Array.from(modal.querySelectorAll('.ltamod-persons-wrap .ltamod-person-card'))
+                        .some(c => _ageBad(c.querySelector('[data-pf="injuredPersonName"]'), c.querySelector('[data-pf="injuredPersonAge"]'), c.querySelector('[data-pf="injuredPersonAgeTBU"]')));
+                    if (_mainBad || _cardBad) { showToast('Enter the age (15 to 80) of each injured person, or tick "Age to be updated".', 'error', 4500); if (modal._ltaGo) modal._ltaGo('Incident Information'); return; }
                 }
             }
 
@@ -1604,7 +1675,7 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
 
             const fields = [
                 'aiirNo','dateReported','locationOfIncident','natureOfIncident','natureOfIncidentOther',
-                'incidentClassification','detailsFacts','injuredPersonName',
+                'incidentClassification','detailsFacts','injuredPersonName','injuredPersonAge',
                 'occupation',
                 'rootCause',
                 'followUp1','followUp2','followUp3',
@@ -1618,6 +1689,11 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                 const el = modal.querySelector(`[name="ltamod-${f}"]`);
                 if (el) entry[f] = el.value;
             });
+            {   // Age to be updated: no age saved until the box is filled
+                const _tbu = modal.querySelector('[name="ltamod-injuredPersonAgeTBU"]');
+                entry.injuredPersonAgeTBU = !!(_tbu && _tbu.checked);
+                entry.injuredPersonAge = entry.injuredPersonAgeTBU ? '' : String(entry.injuredPersonAge || '').trim();
+            }
             if (entry.natureOfIncident !== 'Others') entry.natureOfIncidentOther = '';
             else entry.natureOfIncidentOther = (entry.natureOfIncidentOther || '').trim();
             // Clear conditional follow-up fields that no longer apply to the chosen Result
@@ -1675,6 +1751,8 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
             if (injpersonIsNA) {
                 // No injured person → whole section is Not Applicable
                 entry.injuredPersonName = 'N/A';
+                entry.injuredPersonAge = '';
+                entry.injuredPersonAgeTBU = false;
                 entry.natureOfInjury = ['N/A'];
                 entry.bodyPartsAffected = ['N/A'];
                 entry.causeOfInjury = [];
@@ -1925,7 +2003,7 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                             const dlCls = (dlMethod !== 'na' && dl > 0) ? ' bad' : ' z';
                             const stCls = e.status === 'Closed' ? 'closed' : e.status === 'Ongoing' ? 'ongoing' : 'open';
                             const classifLabel = ltaEntryClassLabel(e) || '—';
-                            const personLabel  = e.injuredPersonName === 'N/A' ? 'N/A' : (e.injuredPersonName || '—');
+                            const personLabel  = e.injuredPersonName === 'N/A' ? 'N/A' : (e.injuredPersonName ? (e.injuredPersonName + (e.injuredPersonAge ? ', ' + e.injuredPersonAge : '')) : '—');
                             const accidentDate = e.dateOfAccident || (e.dateReported ? `${e.dateReported}` : '—');
                             const aiirLabel    = e.aiirNo || '<em class="lr-none">No AIIR No.</em>';
                             

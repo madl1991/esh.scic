@@ -1136,7 +1136,7 @@
                 { tab: 'health-report', icon: 'health-report', label: 'Health Reportorial', title: 'HEALTH REPORTORIAL' }
             ]},
             { label: 'ESH Records', icon: 'grp-records', items: [
-                { tab: 'safety-alerts', icon: 'safety-alerts', label: 'Safety Alerts', title: 'SAFETY ALERTS' },
+                { tab: 'safety-alerts', icon: 'safety-alerts', label: 'ESH Alerts', title: 'ESH ALERTS' },
                 { tab: 'medical', icon: 'medical', label: 'Accident/Incident Record', title: 'ACCIDENT/ INCIDENT RECORD' },
                 { tab: 'lta-registry', icon: 'lta-registry', label: 'Incident & Accident Registry', title: 'INCIDENT AND ACCIDENT REGISTRY' },
                 { tab: 'tabulation', icon: 'tabulation', label: 'Incident Tabulation', title: 'INCIDENT / ACCIDENT TABULATION' },
