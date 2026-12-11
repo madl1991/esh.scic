@@ -10201,6 +10201,9 @@ body.dark-mode #lta-entry-modal .lta-field :is(input, select, textarea):disabled
 #lta-entry-modal .lta-tab-pane { padding-top: 8px; }
 #lta-entry-modal .lta-grid { gap: 16px 20px; }
 #lta-entry-modal .lta-field { gap: 6px; }
+/* Injured Person Name / Age: 2 columns wide so the full name fits beside the Age box; 1 column on small screens */
+#lta-entry-modal .lta-grid > .ltamod-name-age { grid-column: span 2; }
+@media (max-width: 600px) { #lta-entry-modal .lta-grid > .ltamod-name-age { grid-column: auto; } }
 #lta-entry-modal .lta-field :is(input[type="text"], input[type="date"], select, textarea) { padding: 8px 10px; }
 #lta-entry-modal .lta-tab-pane > .lta-section-label:first-child { margin-top: 4px; }
 #lta-entry-modal .lta-plain-list { margin: 4px 0; padding-left: 20px; }
