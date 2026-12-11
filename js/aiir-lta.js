@@ -512,6 +512,41 @@
             modal.querySelectorAll('textarea').forEach(t => window._ltaGrowOne(t));
         };
 
+        // ONE renderer for multi-select fields (Nature/Body part/Cause/Agent of injury).
+        // View and edit both come from here, so they cannot drift apart. canEdit only decides box vs. plain list.
+        window._ltaMultiField = function(c) {
+            const sel = (!c.canEdit && c.na) ? [] : Array.isArray(c.val) ? c.val : (c.val ? String(c.val).split(',').map(v => v.trim()).filter(Boolean) : []);
+            const lab = v => c.hasOther ? window._ltaCbLabel(v, c.other) : v;
+            if (!c.canEdit) {
+                return sel.length
+                    ? `<ul class="lta-plain-list">${sel.map(s => `<li>${lab(s)}</li>`).join('')}</ul>`
+                    : `<span class="lta-plain-empty">—</span>`;
+            }
+            const dd = `ltamod-${c.code}-dd-${c.pId}`, pv = `ltamod-${c.code}-preview-${c.pId}`, pn = `ltamod-${c.code}-panel-${c.pId}`;
+            const other = c.hasOther
+                ? `<input type="text" class="lta-cb-other" id="ltamod-${c.code}-other-${c.pId}" value="${String(c.other || '').replace(/"/g, '&quot;')}" placeholder="Please specify..." maxlength="200" style="display:${sel.some(v => /^others/i.test(v)) ? 'block' : 'none'};margin-top:6px;width:100%;box-sizing:border-box;" oninput="window._ltaUpdateCbPreview('${dd}','${pv}')">`
+                : '';
+            return `<div class="lta-cb-dropdown" id="${dd}">
+                <button type="button" class="lta-cb-trigger" onclick="window._ltaToggleCbDd('${dd}',event)">
+                    <span class="lta-cb-preview" id="${pv}">${sel.length ? sel.map(lab).join(', ') : '— Select —'}</span>
+                    <i class="fas fa-chevron-down" style="font-size:0.6rem;flex-shrink:0;"></i>
+                </button>
+                <div class="lta-cb-panel" id="${pn}" style="display:none;">
+                    <div class="lta-cb-search-wrap"><input type="text" class="lta-cb-search" placeholder="${c.search}" oninput="window._ltaFilterCb(this,'${pn}')"></div>
+                    <div class="lta-cb-list">
+                    ${(c.list || []).map(o => `
+                        <label class="lta-cb-item">
+                            <input type="checkbox" value="${o}" ${sel.includes(o) ? 'checked' : ''}
+                                data-dd="${dd}"
+                                data-preview="${pv}"
+                                onchange="window._ltaUpdateCbPreview('${dd}','${pv}')">
+                            <span>${o}</span>
+                        </label>`).join('')}
+                    </div>
+                </div>
+            </div>${other}`;
+        };
+
         window._ltaBuildTabs = function() {
             const modal = document.getElementById('lta-entry-modal');
             const body = modal && modal.querySelector('#lta-modal-body');
@@ -530,7 +565,7 @@
             Array.from(grid.children).forEach(ch => {
                 if (ch.classList.contains('lta-section-label')) {
                     const i = TABS.findIndex(t => ch.textContent.indexOf(t.m) !== -1 || (t.m2 && ch.textContent.indexOf(t.m2) !== -1));
-                    if (i !== -1) { cur = i; if (!ch.querySelector('button')) ch.style.display = 'none'; }
+                    if (i !== -1) { cur = i; if (!ch.querySelector('button') && !(TABS[i].m2 && ch.textContent.indexOf(TABS[i].m2) !== -1)) ch.style.display = 'none'; }
                 }
                 panes[cur].appendChild(ch);
             });
@@ -621,7 +656,7 @@
                         <label>${cat}</label>
                         ${selArr.length
                             ? `<ul class="lta-plain-list">${selArr.map(s=>`<li>${s}</li>`).join('')}</ul>`
-                            : `<span class="lta-plain-empty">N/A</span>`}
+                            : `<span class="lta-plain-empty">—</span>`}
                     </div>`;
                 }
 
@@ -662,6 +697,14 @@
             const injType = e.injuryType || 'temporary';
             const injTypeDef = typeof LTA_INJURY_TYPES !== 'undefined' ? LTA_INJURY_TYPES.find(t=>t.value===injType) : null;
             const dlSectionHtml = window._ltaBuildDLHtml(e, dis, scOpts);
+            const _ipNA  = e.injuredPersonName === 'N/A';
+            const _ipEsc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+            const _ipNa  = _ipNA ? {name:'', age:''} : window._ltaSplitNameAge(e.injuredPersonName, e.injuredPersonAge);
+            const _ipTbu = !_ipNA && !!e.injuredPersonAgeTBU && !_ipNa.age;
+            const _ipGrey = (_ipNA && canEdit) ? 'background:#f5f5f5;color:#999;font-style:italic;' : '';
+            const _envBox = 'border:1px solid var(--lm-border,#d9e0db);border-radius:8px;padding:9px 12px;min-height:38px;align-items:center;';
+            const _envLbl = 'display:inline-flex;align-items:center;gap:6px;margin:0;font-size:inherit;font-weight:400;text-transform:none;letter-spacing:0;color:inherit;cursor:pointer;';
+            const _envInp = 'width:15px;height:15px;margin:0;padding:0;min-height:0;accent-color:#2e7d32;flex-shrink:0;';
 
             const existing = document.getElementById('lta-entry-modal');
             if (existing) existing.remove();
@@ -669,7 +712,7 @@
             const modal = document.createElement('div');
             modal.id = 'lta-entry-modal';
             window.eshMountModal(modal, {
-                id: 'lta-entry-modal', icon: 'fa-file-circle-exclamation', width: 'min(1600px,99vw)',
+                id: 'lta-entry-modal', icon: 'fa-file-circle-exclamation', width: 'min(1800px,98vw)',
                 title: `${isNew ? 'New incident / accident entry' : (String(e.aiirNo || '').trim() ? String(e.aiirNo).trim().replace(/&/g, '&amp;').replace(/</g, '&lt;') : (canEdit ? 'Edit entry #' + entryNum : 'View entry #' + entryNum))}`,
                 sub: `${pName}${(!isNew && String(e.aiirNo || '').trim()) ? ' \u00b7 ' + (canEdit ? 'Edit' : 'View') : ''}`,
                 body: `
@@ -692,8 +735,8 @@
                         </div>
                         <div class="lta-field">
                             <label>Nature of Incident</label>
-                            <select name="ltamod-natureOfIncident" ${dis}
-                                onchange="(function(sel){var i=document.getElementById('ltamod-noi-other-${pId}');if(i){var on=(sel.value==='Others');i.style.display=on?'block':'none';if(on)i.focus();else i.value='';}})(this)">
+                            <select name="ltamod-natureOfIncident" ${dis} style="font-size:13.5px;padding-left:10px;padding-right:22px;text-overflow:ellipsis;"
+                                onchange="(function(sel){var i=document.getElementById('ltamod-noi-other-${pId}');if(i){var on=(sel.value==='Others');i.style.display=on?'block':'none';if(on)i.focus();else i.value='';}var eb=document.querySelector('.ltamod-env-block');if(eb)eb.style.display=(sel.value==='Environmental Accident')?'flex':'none';})(this)">
                                 <option value="">— Select —</option>
                                 ${typeof LTA_NATURE_OF_INCIDENT !== 'undefined' ? mkOpts(LTA_NATURE_OF_INCIDENT, e.natureOfIncident) : ''}
                             </select>
@@ -710,7 +753,7 @@
                                     onchange="(function(sel){
                                         const desc = (typeof LTA_INCIDENT_CLASSIFICATION_DESC !== 'undefined') ? LTA_INCIDENT_CLASSIFICATION_DESC[sel.value] : null;
                                         sel.title = desc || '';
-                                    })(this); if (window._ltaDLRefresh) window._ltaDLRefresh();">
+                                    })(this); if (window._ltaDLRefresh) window._ltaDLRefresh(); if (window._ltaClassAutoNA) window._ltaClassAutoNA(this.value);">
                                     <option value="">— Select —</option>
                                     ${typeof LTA_INCIDENT_CLASSIFICATION !== 'undefined' ? LTA_INCIDENT_CLASSIFICATION.map(o => {
                                         const desc = (typeof LTA_INCIDENT_CLASSIFICATION_DESC !== 'undefined') ? (LTA_INCIDENT_CLASSIFICATION_DESC[o] || '').replace(/"/g,'&quot;') : '';
@@ -718,6 +761,20 @@
                                         return `<option value="${o}" title="${desc}" ${selArr.includes(o)?'selected':''}>${o}</option>`;
                                     }).join('') : ''}
                                 </select>
+                            </div>
+                        </div>
+                        <div class="lta-field-full ltamod-env-block" style="display:${e.natureOfIncident==='Environmental Accident' ? 'flex' : 'none'};flex-wrap:wrap;gap:14px 28px;align-items:flex-start;">
+                            <div class="lta-field" style="flex:0 0 210px;">
+                                <label>Source</label>
+                                <div class="ltamod-env-opts" style="${_envBox}display:flex;gap:18px;">
+                                    ${(window._LTA_ENV_SOURCES || []).map(o => `<label style="${_envLbl}"><input type="radio" name="ltamod-envSource" value="${o}" ${e.envSource===o?'checked':''} ${dis} style="${_envInp}"> ${o}</label>`).join('')}
+                                </div>
+                            </div>
+                            <div class="lta-field" style="flex:1;min-width:300px;">
+                                <label>Types of Environmental Incident</label>
+                                <div class="ltamod-env-opts" style="${_envBox}display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 20px;">
+                                    ${(window._LTA_ENV_TYPES || []).map(o => `<label style="${_envLbl}"><input type="checkbox" name="ltamod-envTypes" value="${o}" ${(Array.isArray(e.envTypes) && e.envTypes.includes(o))?'checked':''} ${dis} style="${_envInp}"> ${o}</label>`).join('')}
+                                </div>
                             </div>
                         </div>
                         <div class="lta-field lta-field-full">
@@ -742,166 +799,56 @@
                                     color:${e.injuredPersonName==='N/A'?'#2e7d32':'#888'};
                                     font-size:0.65rem;font-weight:700;cursor:pointer;white-space:nowrap;"
                                 data-isna="${e.injuredPersonName==='N/A'?'1':'0'}">
-                                ${e.injuredPersonName==='N/A'?'✓ N/A':'N/A'}
-                            </button>` : (e.injuredPersonName==='N/A' ? '<span style="font-size:0.65rem;font-weight:700;color:#2e7d32;">N/A — Not Applicable</span>' : '')}
+                                N/A
+                            </button>` : (e.injuredPersonName==='N/A' ? '<span style="font-size:0.72rem;font-weight:700;color:#666;">N/A</span>' : '')}
                         </div>
 
-                        <div class="lta-field ltamod-name-age">
-                            <label>Injured Person Name / Age</label>
-                            ${(()=>{
-                                const isNA = e.injuredPersonName==='N/A';
-                                const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-                                const na = isNA ? {name:'', age:''} : window._ltaSplitNameAge(e.injuredPersonName, e.injuredPersonAge);
-                                const tbu = !isNA && !!e.injuredPersonAgeTBU && !na.age;
-                                const grey = isNA ? 'background:#f5f5f5;color:#999;font-style:italic;' : '';
-                                return `<div style="display:flex;gap:6px;align-items:center;">
-                                <input type="text" name="ltamod-injuredPersonName" id="ltamod-injperson-${pId}"
-                                    value="${esc(na.name)}"
-                                    ${dis} ${isNA?'placeholder="N/A — Not Applicable"':'placeholder="e.g. Juan dela Cruz"'}
-                                    style="flex:1;min-width:0;${grey}">
-                                <input type="text" inputmode="numeric" maxlength="2" name="ltamod-injuredPersonAge" id="ltamod-injage-${pId}"
-                                    value="${esc(na.age)}" ${dis} ${isNA?'disabled':''} ${tbu?'readonly':''} placeholder="${isNA?'N/A':(tbu?'TBU':'Age')}"
-                                    oninput="this.value=this.value.replace(/\\D/g,'')"
-                                    style="width:64px;flex:none;text-align:center;${grey}${tbu?'border-style:dashed;opacity:0.65;':''}">
-                            </div>
+                        <div class="ltamod-ip-none" style="grid-column:1/-1;display:${_ipNA?'block':'none'};padding:14px;border:1px dashed var(--lm-border,#c9d3cd);border-radius:8px;color:var(--lm-muted,#7a857f);text-align:center;">No injured person for this incident.</div>
+                        <div class="lta-field-full ltamod-ip-fields" style="grid-column:1/-1;display:${_ipNA?'none':'block'};">
+                        <div style="display:grid;grid-template-columns:minmax(0,2fr) 140px minmax(0,2fr);gap:14px;margin-bottom:14px;">
+                        <div class="lta-field">
+                            <label>Injured Person Name</label>
+                            <input type="text" name="ltamod-injuredPersonName" id="ltamod-injperson-${pId}"
+                                value="${_ipEsc(_ipNa.name)}"
+                                ${dis} ${_ipNA?'placeholder="N/A — Not Applicable"':'placeholder="e.g. Juan dela Cruz"'}
+                                style="${_ipGrey}">
+                        </div>
+                        <div class="lta-field">
+                            <label>Age</label>
+                            <input type="text" inputmode="numeric" maxlength="2" name="ltamod-injuredPersonAge" id="ltamod-injage-${pId}"
+                                value="${_ipEsc(_ipNa.age)}" ${dis} ${_ipNA?'disabled':''} ${_ipTbu?'readonly':''} placeholder="${_ipNA?'N/A':(_ipTbu?'TBU':'Age')}"
+                                oninput="this.value=this.value.replace(/\\D/g,'')"
+                                style="${_ipGrey}${_ipTbu?'border-style:dashed;opacity:0.65;':''}">
                             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:2px;text-transform:none;letter-spacing:0;font-weight:500;color:#666;white-space:nowrap;">
                                 <input type="checkbox" name="ltamod-injuredPersonAgeTBU" id="ltamod-injagetbu-${pId}"
-                                    ${tbu?'checked':''} ${dis} ${isNA?'disabled':''}
+                                    ${_ipTbu?'checked':''} ${dis} ${_ipNA?'disabled':''}
                                     style="margin:0;width:14px;height:14px;accent-color:#2e7d32;" onchange="window._ltaAgeTbuToggle(this, document.getElementById('ltamod-injage-${pId}'))">
                                 Age to be updated
-                            </label>`;
-                            })()}
-                        </div>
-                        <div class="lta-field">
-                            <label>Nature of Injury</label>
-                            ${(()=>{
-                                const selArr = Array.isArray(e.natureOfInjury) ? e.natureOfInjury
-                                    : (e.natureOfInjury ? e.natureOfInjury.split(',').map(v=>v.trim()).filter(Boolean) : []);
-                                if (!canEdit) {
-                                    // View mode: show selected as chips
-                                    return selArr.length
-                                        ? `<ul class="lta-plain-list">${selArr.map(s=>`<li>${s}</li>`).join('')}</ul>`
-                                        : `<span class="lta-plain-empty">—</span>`;
-                                }
-                                return `<div class="lta-cb-dropdown" id="ltamod-ni-dd-${pId}">
-                                    <button type="button" class="lta-cb-trigger" onclick="window._ltaToggleCbDd('ltamod-ni-dd-${pId}',event)">
-                                        <span class="lta-cb-preview" id="ltamod-ni-preview-${pId}">${selArr.length ? selArr.join(', ') : '— Select —'}</span>
-                                        <i class="fas fa-chevron-down" style="font-size:0.6rem;flex-shrink:0;"></i>
-                                    </button>
-                                    <div class="lta-cb-panel" id="ltamod-ni-panel-${pId}" style="display:none;">
-                                        <div class="lta-cb-search-wrap"><input type="text" class="lta-cb-search" placeholder="Search..." oninput="window._ltaFilterCb(this,'ltamod-ni-panel-${pId}')"></div>
-                                        <div class="lta-cb-list">
-                                        ${(typeof LTA_NATURE_OF_INJURY !== 'undefined' ? LTA_NATURE_OF_INJURY : []).map(o=>`
-                                            <label class="lta-cb-item">
-                                                <input type="checkbox" value="${o}" ${selArr.includes(o)?'checked':''}
-                                                    data-dd="ltamod-ni-dd-${pId}"
-                                                    data-preview="ltamod-ni-preview-${pId}"
-                                                    onchange="window._ltaUpdateCbPreview('ltamod-ni-dd-${pId}','ltamod-ni-preview-${pId}')">
-                                                <span>${o}</span>
-                                            </label>`).join('')}
-                                        </div>
-                                    </div>
-                                </div>`;
-                            })()}
-                        </div>
-                        <div class="lta-field">
-                            <label>Body Parts Affected</label>
-                            ${(()=>{
-                                const selArr = Array.isArray(e.bodyPartsAffected) ? e.bodyPartsAffected
-                                    : (e.bodyPartsAffected ? e.bodyPartsAffected.split(',').map(v=>v.trim()).filter(Boolean) : []);
-                                if (!canEdit) {
-                                    return selArr.length
-                                        ? `<ul class="lta-plain-list">${selArr.map(s=>`<li>${s}</li>`).join('')}</ul>`
-                                        : `<span class="lta-plain-empty">—</span>`;
-                                }
-                                return `<div class="lta-cb-dropdown" id="ltamod-bp-dd-${pId}">
-                                    <button type="button" class="lta-cb-trigger" onclick="window._ltaToggleCbDd('ltamod-bp-dd-${pId}',event)">
-                                        <span class="lta-cb-preview" id="ltamod-bp-preview-${pId}">${selArr.length ? selArr.join(', ') : '— Select —'}</span>
-                                        <i class="fas fa-chevron-down" style="font-size:0.6rem;flex-shrink:0;"></i>
-                                    </button>
-                                    <div class="lta-cb-panel" id="ltamod-bp-panel-${pId}" style="display:none;">
-                                        <div class="lta-cb-search-wrap"><input type="text" class="lta-cb-search" placeholder="Search body part..." oninput="window._ltaFilterCb(this,'ltamod-bp-panel-${pId}')"></div>
-                                        <div class="lta-cb-list">
-                                        ${(typeof LTA_BODY_PARTS !== 'undefined' ? LTA_BODY_PARTS : []).map(o=>`
-                                            <label class="lta-cb-item">
-                                                <input type="checkbox" value="${o}" ${selArr.includes(o)?'checked':''}
-                                                    data-dd="ltamod-bp-dd-${pId}"
-                                                    data-preview="ltamod-bp-preview-${pId}"
-                                                    onchange="window._ltaUpdateCbPreview('ltamod-bp-dd-${pId}','ltamod-bp-preview-${pId}')">
-                                                <span>${o}</span>
-                                            </label>`).join('')}
-                                        </div>
-                                    </div>
-                                </div>`;
-                            })()}
-                        </div>
-                        <div class="lta-field">
-                            <label>Cause of Injury</label>
-                            ${(()=>{
-                                const selArr = Array.isArray(e.causeOfInjury) ? e.causeOfInjury
-                                    : (e.causeOfInjury ? e.causeOfInjury.split(',').map(v=>v.trim()).filter(Boolean) : []);
-                                if (!canEdit) {
-                                    return selArr.length
-                                        ? `<ul class="lta-plain-list">${selArr.map(s=>`<li>${window._ltaCbLabel(s, e.causeOfInjuryOther)}</li>`).join('')}</ul>`
-                                        : `<span class="lta-plain-empty">—</span>`;
-                                }
-                                return `<div class="lta-cb-dropdown" id="ltamod-ci-dd-${pId}">
-                                    <button type="button" class="lta-cb-trigger" onclick="window._ltaToggleCbDd('ltamod-ci-dd-${pId}',event)">
-                                        <span class="lta-cb-preview" id="ltamod-ci-preview-${pId}">${selArr.length ? selArr.map(v=>window._ltaCbLabel(v, e.causeOfInjuryOther)).join(', ') : '— Select —'}</span>
-                                        <i class="fas fa-chevron-down" style="font-size:0.6rem;flex-shrink:0;"></i>
-                                    </button>
-                                    <div class="lta-cb-panel" id="ltamod-ci-panel-${pId}" style="display:none;">
-                                        <div class="lta-cb-search-wrap"><input type="text" class="lta-cb-search" placeholder="Search cause..." oninput="window._ltaFilterCb(this,'ltamod-ci-panel-${pId}')"></div>
-                                        <div class="lta-cb-list">
-                                        ${(typeof LTA_CAUSE_OF_INJURY !== 'undefined' ? LTA_CAUSE_OF_INJURY : []).map(o=>`
-                                            <label class="lta-cb-item">
-                                                <input type="checkbox" value="${o}" ${selArr.includes(o)?'checked':''}
-                                                    data-dd="ltamod-ci-dd-${pId}"
-                                                    data-preview="ltamod-ci-preview-${pId}"
-                                                    onchange="window._ltaUpdateCbPreview('ltamod-ci-dd-${pId}','ltamod-ci-preview-${pId}')">
-                                                <span>${o}</span>
-                                            </label>`).join('')}
-                                        </div>
-                                    </div>
-                                </div>
-                                <input type="text" class="lta-cb-other" id="ltamod-ci-other-${pId}" value="${String(e.causeOfInjuryOther||'').replace(/"/g,'&quot;')}" placeholder="Please specify..." maxlength="200" style="display:${selArr.some(v=>/^others/i.test(v))?'block':'none'};margin-top:6px;width:100%;box-sizing:border-box;" oninput="window._ltaUpdateCbPreview('ltamod-ci-dd-${pId}','ltamod-ci-preview-${pId}')">`;
-                            })()}
-                        </div>
-                        <div class="lta-field">
-                            <label>Agent of Injury</label>
-                            ${(()=>{
-                                const selArr = Array.isArray(e.agentOfInjury) ? e.agentOfInjury
-                                    : (e.agentOfInjury ? e.agentOfInjury.split(',').map(v=>v.trim()).filter(Boolean) : []);
-                                if (!canEdit) {
-                                    return selArr.length
-                                        ? `<ul class="lta-plain-list">${selArr.map(s=>`<li>${window._ltaCbLabel(s, e.agentOfInjuryOther)}</li>`).join('')}</ul>`
-                                        : `<span class="lta-plain-empty">—</span>`;
-                                }
-                                return `<div class="lta-cb-dropdown" id="ltamod-ag-dd-${pId}">
-                                    <button type="button" class="lta-cb-trigger" onclick="window._ltaToggleCbDd('ltamod-ag-dd-${pId}',event)">
-                                        <span class="lta-cb-preview" id="ltamod-ag-preview-${pId}">${selArr.length ? selArr.map(v=>window._ltaCbLabel(v, e.agentOfInjuryOther)).join(', ') : '— Select —'}</span>
-                                        <i class="fas fa-chevron-down" style="font-size:0.6rem;flex-shrink:0;"></i>
-                                    </button>
-                                    <div class="lta-cb-panel" id="ltamod-ag-panel-${pId}" style="display:none;">
-                                        <div class="lta-cb-search-wrap"><input type="text" class="lta-cb-search" placeholder="Search agent..." oninput="window._ltaFilterCb(this,'ltamod-ag-panel-${pId}')"></div>
-                                        <div class="lta-cb-list">
-                                        ${(typeof LTA_AGENT_OF_INJURY !== 'undefined' ? LTA_AGENT_OF_INJURY : []).map(o=>`
-                                            <label class="lta-cb-item">
-                                                <input type="checkbox" value="${o}" ${selArr.includes(o)?'checked':''}
-                                                    data-dd="ltamod-ag-dd-${pId}"
-                                                    data-preview="ltamod-ag-preview-${pId}"
-                                                    onchange="window._ltaUpdateCbPreview('ltamod-ag-dd-${pId}','ltamod-ag-preview-${pId}')">
-                                                <span>${o}</span>
-                                            </label>`).join('')}
-                                        </div>
-                                    </div>
-                                </div>
-                                <input type="text" class="lta-cb-other" id="ltamod-ag-other-${pId}" value="${String(e.agentOfInjuryOther||'').replace(/"/g,'&quot;')}" placeholder="Please specify..." maxlength="200" style="display:${selArr.some(v=>/^others/i.test(v))?'block':'none'};margin-top:6px;width:100%;box-sizing:border-box;" oninput="window._ltaUpdateCbPreview('ltamod-ag-dd-${pId}','ltamod-ag-preview-${pId}')">`;
-                            })()}
+                            </label>
                         </div>
                         <div class="lta-field">
                             <label>Occupation</label>
-                            <input type="text" name="ltamod-occupation" value="${e.occupation||''}" ${dis} placeholder="e.g. Mason/Carpenter">
+                            <input type="text" name="ltamod-occupation" value="${(!canEdit && _ipNA) ? '' : (e.occupation||'')}" ${dis} placeholder="e.g. Mason/Carpenter">
+                        </div>
+                        </div>
+                        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;">
+                        <div class="lta-field">
+                            <label>Nature of Injury</label>
+                            ${window._ltaMultiField({code:'ni',pId,canEdit,na:(e.injuredPersonName==='N/A'),val:e.natureOfInjury,list:(typeof LTA_NATURE_OF_INJURY!=='undefined'?LTA_NATURE_OF_INJURY:[]),search:'Search...'})}
+                        </div>
+                        <div class="lta-field">
+                            <label>Body Parts Affected</label>
+                            ${window._ltaMultiField({code:'bp',pId,canEdit,na:(e.injuredPersonName==='N/A'),val:e.bodyPartsAffected,list:(typeof LTA_BODY_PARTS!=='undefined'?LTA_BODY_PARTS:[]),search:'Search body part...'})}
+                        </div>
+                        <div class="lta-field">
+                            <label>Cause of Injury</label>
+                            ${window._ltaMultiField({code:'ci',pId,canEdit,na:(e.injuredPersonName==='N/A'),val:e.causeOfInjury,hasOther:true,other:e.causeOfInjuryOther,list:(typeof LTA_CAUSE_OF_INJURY!=='undefined'?LTA_CAUSE_OF_INJURY:[]),search:'Search cause...'})}
+                        </div>
+                        <div class="lta-field">
+                            <label>Agent of Injury</label>
+                            ${window._ltaMultiField({code:'ag',pId,canEdit,na:(e.injuredPersonName==='N/A'),val:e.agentOfInjury,hasOther:true,other:e.agentOfInjuryOther,list:(typeof LTA_AGENT_OF_INJURY!=='undefined'?LTA_AGENT_OF_INJURY:[]),search:'Search agent...'})}
+                        </div>
+                        </div>
                         </div>
 
                         ${(canEdit || (Array.isArray(e.additionalPersons) && e.additionalPersons.length)) ? `<div class="lta-section-label ltamod-persons-head" style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;${e.injuredPersonName==='N/A' ? 'display:none;' : ''}">
@@ -1001,6 +948,8 @@
                     <button class="mdl-btn neutral" onclick="eshCloseModal('lta-entry-modal')">Cancel</button>` : ''
             });
             if (canEdit && e.injuredPersonName === 'N/A') window._ltaApplyNAState(pId, true, false);
+            else if (canEdit && window._ltaNoInjuryClass && window._ltaNoInjuryClass(Array.isArray(e.incidentClassification) ? e.incidentClassification[0] : e.incidentClassification)) window._ltaApplyNAState(pId, true, true);
+            modal.style.maxWidth = '98vw';
             window._ltaBuildTabs();
             if (window._ltaDLRefresh) window._ltaDLRefresh();
             if (!canEdit) {
@@ -1018,17 +967,70 @@
                 }
                 // View mode: show dates as "13 September 2026" (the date input stays hidden so other code can still read it)
                 modal.querySelectorAll('input[type="date"]').forEach(inp => {
-                    const txt = window._ltaFmtDate(inp.value);
-                    if (!txt) return;
+                    const txt0 = window._ltaFmtDate(inp.value);
+                    if (!txt0 && inp.closest('#ltamod-dl-card')) return;
+                    const txt = txt0 || '—';
                     const sp = document.createElement('span');
                     sp.className = 'lta-date-view';
                     sp.textContent = txt;
                     inp.style.display = 'none';
                     inp.insertAdjacentElement('afterend', sp);
                 });
+                // View mode: same boxes as edit, but without edit-only parts (dropdown arrows, sample text, "Age to be updated" box)
+                modal.querySelectorAll('select[name^="ltamod-"]').forEach(sel => {
+                    if (sel.closest('#ltamod-dl-card')) return;
+                    const o = sel.options[sel.selectedIndex];
+                    const sp = document.createElement('span');
+                    sp.className = 'lta-date-view';
+                    sp.textContent = (o && o.value) ? o.text : '—';
+                    sel.style.display = 'none';
+                    sel.insertAdjacentElement('afterend', sp);
+                });
+                const _keepPh = ['TBU'];
+                modal.querySelectorAll('input[type="text"][placeholder], textarea[placeholder]').forEach(inp => {
+                    if (inp.closest('#ltamod-dl-card') || inp.classList.contains('lta-cb-search')) return;
+                    if (_keepPh.indexOf(inp.getAttribute('placeholder')) === -1) inp.setAttribute('placeholder', '—');
+                });
+                // View mode: Source and Types of environmental incident shown as text ("—" if none selected)
+                const _swap = (inp, html) => {
+                    const box = inp && inp.closest('label') && inp.closest('label').parentNode;
+                    if (!box) return;
+                    box.style.display = 'none';
+                    box.insertAdjacentHTML('afterend', html);
+                };
+                const _srcOn = modal.querySelector('[name="ltamod-envSource"]:checked');
+                _swap(modal.querySelector('[name="ltamod-envSource"]'),
+                    _srcOn ? `<span class="lta-date-view">${_srcOn.value}</span>` : '<span class="lta-plain-empty">—</span>');
+                const _typOn = Array.from(modal.querySelectorAll('[name="ltamod-envTypes"]:checked')).map(c => c.value);
+                _swap(modal.querySelector('[name="ltamod-envTypes"]'),
+                    _typOn.length ? `<ul class="lta-plain-list">${_typOn.map(t => `<li>${t}</li>`).join('')}</ul>` : '<span class="lta-plain-empty">—</span>');
+                const _tbuCb = modal.querySelector('[name="ltamod-injuredPersonAgeTBU"]');
+                if (_tbuCb && !_tbuCb.checked && _tbuCb.closest('label')) _tbuCb.closest('label').style.display = 'none';
             } else {
                 // Edit mode: same colors and design as view mode (styles.css: .lta-ed)
                 modal.classList.add('lta-ed');
+                // Edit mode: Nature of Incident shows its full text (text shrinks a little until it fits the box; also shown as a tooltip)
+                (function() {
+                    const ns = modal.querySelector('select[name="ltamod-natureOfIncident"]');
+                    if (!ns) return;
+                    const cv = document.createElement('canvas').getContext('2d');
+                    const fit = () => {
+                        const o = ns.options[ns.selectedIndex];
+                        const t = (o && o.value) ? o.text : '';
+                        ns.title = t;
+                        const cs = getComputedStyle(ns);
+                        const room = ns.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+                        if (!t || room <= 0) return;
+                        let fs = 14;
+                        for (; fs > 10.5; fs -= 0.5) {
+                            cv.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + fs + 'px ' + cs.fontFamily;
+                            if (cv.measureText(t).width <= room) break;
+                        }
+                        ns.style.fontSize = fs + 'px';
+                    };
+                    ns.addEventListener('change', fit);
+                    setTimeout(fit, 0);
+                })();
                 // Edit mode: text boxes grow with the text (see _ltaGrowOne)
                 window._ltaAutoGrow(modal);
                 modal.addEventListener('input', ev => { if (ev.target && ev.target.tagName === 'TEXTAREA') window._ltaGrowOne(ev.target); });
@@ -1479,8 +1481,11 @@
                     prv.textContent = on ? 'N/A' : (vals.length ? vals.join(', ') : '— Select —');
                 }
             });
+            const _ipf = modal.querySelector('.ltamod-ip-fields'), _ipn = modal.querySelector('.ltamod-ip-none');
+            if (_ipf) _ipf.style.display = on ? 'none' : 'block';
+            if (_ipn) _ipn.style.display = on ? 'block' : 'none';
             btn.dataset.isna = on ? '1' : '0';
-            btn.textContent = on ? '✓ N/A' : 'N/A';
+            btn.textContent = 'N/A';
             btn.style.borderColor = on ? '#2e7d32' : '#bbb';
             btn.style.background = on ? '#e8f5e9' : '#f9f9f9';
             btn.style.color = on ? '#2e7d32' : '#888';
@@ -1492,6 +1497,26 @@
             if (_ph) _ph.style.display = on ? 'none' : 'flex';
             if (_pt) _pt.style.display = on ? 'none' : '';
             if (!on && window._ltaPersonsRefreshAll) window._ltaPersonsRefreshAll();
+        };
+
+        // Environmental Accident/Incident section (matches the AIIR paper form)
+        window._LTA_ENV_SOURCES = ['Internal', 'External'];
+        window._LTA_ENV_TYPES = [
+            'Breakdown of Waste Water Treatment Plant',
+            'Breakdown of Air Pollution Control Device',
+            'Release of Chemicals to Environment Media',
+            'Release of Hazardous Environment Media'
+        ];
+
+        // Classifications with no injured person. Picking one sets the Injured Person section to N/A.
+        window._ltaNoInjuryClasses = ['High-Potential Incident', 'Dangerous Occurrence', 'Near Miss'];
+        window._ltaNoInjuryClass = function(cls) { return window._ltaNoInjuryClasses.includes(cls); };
+        window._ltaClassAutoNA = function(cls) {
+            if (!window._ltaNoInjuryClass(cls)) return;
+            const modal = document.getElementById('lta-entry-modal');
+            const btn = modal && modal.querySelector('[id^="ltamod-naBtn-"]');
+            if (!btn || btn.dataset.isna === '1') return;
+            window._ltaApplyNAState(btn.id.replace('ltamod-naBtn-', ''), true, true);
         };
 
         window._ltaModalToggleNA = function(pId) {
@@ -1671,7 +1696,8 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
             // Read all named fields from modal
             const pId = pName.replace(/[^a-zA-Z0-9]/g,'_');
             const naBtn = document.getElementById('ltamod-naBtn-' + pId);
-            const injpersonIsNA = naBtn && naBtn.dataset.isna === '1';
+            const _clsSel = modal.querySelector('[name="ltamod-incidentClassification"]');
+            const injpersonIsNA = (naBtn && naBtn.dataset.isna === '1') || !!(_clsSel && window._ltaNoInjuryClass(_clsSel.value));
 
             const fields = [
                 'aiirNo','dateReported','locationOfIncident','natureOfIncident','natureOfIncidentOther',
@@ -1696,6 +1722,11 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
             }
             if (entry.natureOfIncident !== 'Others') entry.natureOfIncidentOther = '';
             else entry.natureOfIncidentOther = (entry.natureOfIncidentOther || '').trim();
+            if (entry.natureOfIncident === 'Environmental Accident') {
+                const _src = modal.querySelector('[name="ltamod-envSource"]:checked');
+                entry.envSource = _src ? _src.value : '';
+                entry.envTypes = Array.from(modal.querySelectorAll('[name="ltamod-envTypes"]:checked')).map(c => c.value);
+            } else { entry.envSource = ''; entry.envTypes = []; }
             // Clear conditional follow-up fields that no longer apply to the chosen Result
             [1, 2, 3].forEach(n => {
                 const r = entry['followUp' + n + 'Result'] || '';
@@ -2004,6 +2035,8 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                             const stCls = e.status === 'Closed' ? 'closed' : e.status === 'Ongoing' ? 'ongoing' : 'open';
                             const classifLabel = ltaEntryClassLabel(e) || '—';
                             const personLabel  = e.injuredPersonName === 'N/A' ? 'N/A' : (e.injuredPersonName ? (e.injuredPersonName + (e.injuredPersonAge ? ', ' + e.injuredPersonAge : '')) : '—');
+                            const _natRaw      = e.natureOfIncident === 'Others' ? (e.natureOfIncidentOther || 'Others') : (e.natureOfIncident || '');
+                            const natureLabel  = _natRaw ? (typeof esc === 'function' ? esc(_natRaw) : _natRaw) : '';
                             const accidentDate = e.dateOfAccident || (e.dateReported ? `${e.dateReported}` : '—');
                             const aiirLabel    = e.aiirNo || '<em class="lr-none">No AIIR No.</em>';
                             
@@ -2011,7 +2044,7 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                             html += `<div class="lta-row-item" onclick="openLtaModal('${pnSafe}',${origIdx},false)">
                                 <span class="lr-id">${aiirLabel}</span>
                                 <span class="lr-dt">${accidentDate}</span>
-                                <span class="lr-who">${personLabel}${ltaEntryPersons(e).length > 1 ? ' +' + (ltaEntryPersons(e).length - 1) + ' more' : ''} · ${classifLabel}</span>
+                                <span class="lr-who">${e.injuredPersonName === 'N/A' ? '' : personLabel + (ltaEntryPersons(e).length > 1 ? ' +' + (ltaEntryPersons(e).length - 1) + ' more' : '') + ' · '}${classifLabel}${natureLabel ? ' · ' + natureLabel : ''}</span>
                                 <span class="lr-dy${dlCls}">${dlTxt}</span>
                                 <span class="lr-st ${stCls}"><i></i>${e.status||'Open'}</span>
                                 ${(state.isEditing && canEdit) ? `<span class="lr-act">

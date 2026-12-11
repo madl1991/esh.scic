@@ -1311,9 +1311,9 @@ async function exportCurrentTabToExcel() {
             if (!rp.length) return;
             const sheetName=region.replace(/[*?:/\\[\]]/g,'').substring(0,31);
             const ws=wb.addWorksheet(sheetName);
-            const cols=12;
+            const cols=15;
             _xTitle(ws,region+' — INCIDENT REGISTRY — '+year,cols);
-            const hdr=ws.addRow(['#','PROJECT','AIIR NO.','DATE OF ACCIDENT','CLASSIFICATION','INJURED PERSON','NATURE OF INJURY','BODY PARTS AFFECTED','CAUSE OF INJURY','AGENT OF INJURY','DAYS LOST','ROOT CAUSE']);
+            const hdr=ws.addRow(['#','PROJECT','AIIR NO.','DATE OF ACCIDENT','CLASSIFICATION','NATURE OF INCIDENT','ENVIRONMENTAL SOURCE','ENVIRONMENTAL TYPES OF INCIDENT','INJURED PERSON','NATURE OF INJURY','BODY PARTS AFFECTED','CAUSE OF INJURY','AGENT OF INJURY','DAYS LOST','ROOT CAUSE']);
             hdr.height=22; hdr.eachCell(_xHdr);
             let ri=3,rowNum=1;
             rp.forEach(function(proj){
@@ -1328,11 +1328,14 @@ async function exportCurrentTabToExcel() {
                     const cl=_ps.length<2?(e.incidentClassification||''):_ps.map(function(pp,i){return (i+1)+') '+(pp.incidentClassification||'');}).join(' | ');
                     const _isLta=_ps.some(function(pp){return pp.incidentClassification==='LTA';});
                     const _isFat=_ps.some(function(pp){return pp.incidentClassification==='Fatality';});
-                    const dr=ws.addRow([rowNum++,proj.name||'',e.aiirNo||'',e.dateOfAccident||'',cl,_jn(function(pp){return (pp.injuredPersonName||'')+(pp.injuredPersonAge?', '+pp.injuredPersonAge:'');}),nat,bpa,cai,agi,getDl(e),(e.rootCause||'').substring(0,200)]);
+                    const noi=(e.natureOfIncident==='Others'?(e.natureOfIncidentOther||'Others'):(e.natureOfIncident||''));
+                    const envSrc=(e.natureOfIncident==='Environmental Accident')?(e.envSource||''):'';
+                    const envTyp=(e.natureOfIncident==='Environmental Accident'&&Array.isArray(e.envTypes))?e.envTypes.join(', '):'';
+                    const dr=ws.addRow([rowNum++,proj.name||'',e.aiirNo||'',e.dateOfAccident||'',cl,noi,envSrc,envTyp,_jn(function(pp){return (pp.injuredPersonName||'')+(pp.injuredPersonAge?', '+pp.injuredPersonAge:'');}),nat,bpa,cai,agi,getDl(e),(e.rootCause||'').substring(0,200)]);
                     dr.height=16;
                     dr.getCell(1).font={size:9,name:'Calibri'}; dr.getCell(1).alignment={vertical:'middle',horizontal:'center'};
                     dr.getCell(2).font={bold:true,size:9,name:'Calibri'}; dr.getCell(2).alignment={vertical:'middle'};
-                    for (let ci=3;ci<=12;ci++){_xData(dr.getCell(ci),ci<=3||ci===11?'center':'left');}
+                    for (let ci=3;ci<=15;ci++){_xData(dr.getCell(ci),ci<=3||ci===14?'center':'left');}
                     const clCell=dr.getCell(5);
                     if (_isLta){clCell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFCDD2'}};clCell.font={bold:true,size:9,name:'Calibri',color:{argb:'FFB71C1C'}};}
                     else if (_isFat){clCell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFB71C1C'}};clCell.font={bold:true,size:9,name:'Calibri',color:{argb:'FFFFFFFF'}};}
@@ -1341,8 +1344,8 @@ async function exportCurrentTabToExcel() {
                 });
             });
             ws.getColumn(1).width=5; ws.getColumn(2).width=30; ws.getColumn(3).width=16;
-            ws.getColumn(4).width=14; ws.getColumn(5).width=20; ws.getColumn(6).width=22;
-            ws.getColumn(7).width=22; ws.getColumn(8).width=22; ws.getColumn(9).width=26; ws.getColumn(10).width=26; ws.getColumn(11).width=10; ws.getColumn(12).width=36;
+            ws.getColumn(4).width=14; ws.getColumn(5).width=20; ws.getColumn(6).width=24; ws.getColumn(7).width=16; ws.getColumn(8).width=36;
+            ws.getColumn(9).width=22; ws.getColumn(10).width=22; ws.getColumn(11).width=22; ws.getColumn(12).width=26; ws.getColumn(13).width=26; ws.getColumn(14).width=10; ws.getColumn(15).width=36;
             ws.views=[{state:'frozen',ySplit:2,activeCell:'A3'}];
         });
         await _xSave(wb,'lta-registry'); return;
