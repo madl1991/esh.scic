@@ -746,7 +746,7 @@
                             </button>` : (e.injuredPersonName==='N/A' ? '<span style="font-size:0.65rem;font-weight:700;color:#2e7d32;">N/A — Not Applicable</span>' : '')}
                         </div>
 
-                        <div class="lta-field">
+                        <div class="lta-field ltamod-name-age">
                             <label>Injured Person Name / Age</label>
                             ${(()=>{
                                 const isNA = e.injuredPersonName==='N/A';
@@ -1233,7 +1233,7 @@
                     ${canEdit ? `<button type="button" class="lta-ca-del" title="Remove this person" onclick="window._ltaRemovePerson('${pId}',${k})"><i class="fas fa-times"></i></button>` : ''}
                 </div>
                 <div class="lta-grid">
-                    <div class="lta-field"><label>Injured Person Name / Age</label>
+                    <div class="lta-field ltamod-name-age"><label>Injured Person Name / Age</label>
                         ${(()=>{
                             const na = window._ltaSplitNameAge(x.injuredPersonName, x.injuredPersonAge);
                             const tbu = !!x.injuredPersonAgeTBU && !na.age;
