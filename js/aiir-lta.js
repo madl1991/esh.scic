@@ -887,6 +887,8 @@
 
                         <div class="lta-section-label" style="grid-column:1/-1;"><i class="fas fa-list-check" style="margin-right:5px;"></i>Monitoring & Follow-up Results</div>
 
+                        ${canEdit ? `<div class="lta-fu-note" style="grid-column:1/-1;">Do the 1st follow-up 30 days after the action is implemented. Pick one result for each follow-up. Issue a CAR only after the 3rd follow-up. Once a follow-up is Effective, the next ones are not needed.</div>` : ''}
+
                         ${(() => {
                             const RES = (typeof LTA_FOLLOWUP_RESULTS !== 'undefined') ? LTA_FOLLOWUP_RESULTS : [];
                             const ORD = { 1: '1st', 2: '2nd', 3: '3rd' };
@@ -903,6 +905,7 @@
                                         <option value="">— Select Result —</option>
                                         ${RES.map(o => `<option value="${esc(o)}" ${res === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}
                                     </select>
+                                    ${canEdit ? `<span class="lta-fu-hint"></span>` : ''}
                                     <span class="lta-fu-sub">Date of Follow-up</span>
                                     <input type="date" name="ltamod-${k}Date" value="${esc(e[k + 'Date'])}" ${dis}>
                                     <span class="lta-fu-sub">Follow-up By</span>
@@ -910,8 +913,8 @@
                                     <div class="fu-in" style="display:${res === RES[2] ? 'block' : 'none'};">
                                         <span class="lta-fu-sub">Reason for Ineffectiveness</span>
                                         <input type="text" name="ltamod-${k}Reason" value="${esc(e[k + 'Reason'])}" ${dis} placeholder="Reason for ineffectiveness">
-                                        <span class="lta-fu-sub">CAR No.</span>
-                                        <input type="text" name="ltamod-${k}CarNo" value="${esc(e[k + 'CarNo'])}" ${dis} placeholder="CAR No.">
+                                        ${(n === 3 || String(e[k + 'CarNo'] || '').trim()) ? `<span class="lta-fu-sub">CAR No.</span>
+                                        <input type="text" name="ltamod-${k}CarNo" value="${esc(e[k + 'CarNo'])}" ${dis} placeholder="CAR No.">` : ''}
                                     </div>
                                     ${legacy ? `<span class="lta-fu-sub">Notes (previous free-text entry)</span>
                                     <textarea name="ltamod-${k}" ${dis} rows="3" style="min-height:60px;resize:vertical;">${esc(legacy)}</textarea>` : ''}
@@ -981,10 +984,24 @@
                     if (sel.closest('#ltamod-dl-card')) return;
                     const o = sel.options[sel.selectedIndex];
                     const sp = document.createElement('span');
-                    sp.className = 'lta-date-view';
+                    sp.className = 'lta-date-view' + (/^ltamod-followUp\dResult$/.test(sel.name) ? ' lta-fu-tall' : '');
                     sp.textContent = (o && o.value) ? o.text : '—';
                     sel.style.display = 'none';
                     sel.insertAdjacentElement('afterend', sp);
+                });
+                // View mode: long text boxes (Nature of Incident "Others" text, Location, Remarks) show as wrapping text so nothing is cut off.
+                // The input stays hidden (same as the dates) so other code can still read its value.
+                ['ltamod-natureOfIncidentOther', 'ltamod-locationOfIncident', 'ltamod-remarks',
+                 'ltamod-followUp1By', 'ltamod-followUp2By', 'ltamod-followUp3By',
+                 'ltamod-followUp1Reason', 'ltamod-followUp2Reason', 'ltamod-followUp3Reason',
+                 'ltamod-followUp1CarNo', 'ltamod-followUp2CarNo', 'ltamod-followUp3CarNo'].forEach(nm => {
+                    const inp = modal.querySelector('input[name="' + nm + '"]');
+                    if (!inp || !inp.value || !inp.value.trim() || inp.style.display === 'none') return;
+                    const sp = document.createElement('span');
+                    sp.className = 'lta-date-view' + (/^ltamod-followUp\dBy$/.test(nm) ? ' lta-fu-tall' : '');
+                    sp.textContent = inp.value;
+                    inp.style.display = 'none';
+                    inp.insertAdjacentElement('afterend', sp);
                 });
                 const _keepPh = ['TBU'];
                 modal.querySelectorAll('input[type="text"][placeholder], textarea[placeholder]').forEach(inp => {
@@ -1009,6 +1026,62 @@
             } else {
                 // Edit mode: same colors and design as view mode (styles.css: .lta-ed)
                 modal.classList.add('lta-ed');
+                // Edit mode: when a follow-up Result is "Effective / For Close-out", the later follow-ups are not needed.
+                // They are disabled; when the user picks that Result they are also cleared. Changing the Result back re-enables them.
+                (function() {
+                    const RES = (typeof LTA_FOLLOWUP_RESULTS !== 'undefined') ? LTA_FOLLOWUP_RESULTS : [];
+                    if (RES.length < 3) return;
+                    const groups = [1, 2, 3].map(n => {
+                        const sel = modal.querySelector('select[name="ltamod-followUp' + n + 'Result"]');
+                        return sel ? sel.closest('.lta-fu-group') : null;
+                    });
+                    if (groups.some(g => !g)) return;
+                    // Short help text under each Result (plain words, always visible)
+                    const HINT = n => [
+                        '',
+                        'Action worked. The issue will be closed. No more follow-up needed.',
+                        'Looks okay but needs monitoring. The issue stays open.',
+                        n === 3 ? 'Action did not work. Write the reason and the CAR No.'
+                                : 'Action did not work. Write the reason. No CAR yet.'
+                    ];
+                    const setHint = (g, n, closed) => {
+                        const h = g.querySelector('.lta-fu-hint');
+                        if (!h) return;
+                        const v = g.querySelector('select').value;
+                        const i = RES.indexOf(v) + 1;
+                        h.textContent = closed ? 'Not needed. An earlier follow-up is Effective.' : (HINT(n)[i] || '');
+                    };
+                    const apply = clear => {
+                        let closed = false;
+                        groups.forEach((g, gi) => {
+                            const sel = g.querySelector('select');
+                            setHint(g, gi + 1, closed);
+                            g.querySelectorAll('select, input').forEach(f => {
+                                if (closed && clear) f.value = '';
+                                f.disabled = closed;
+                            });
+                            g.style.opacity = closed ? '0.5' : '';
+                            const fi = g.querySelector('.fu-in');
+                            if (fi) fi.style.display = (!closed && sel.value === RES[2]) ? 'block' : 'none';
+                            if (!closed && sel.value === RES[0]) closed = true;
+                        });
+                    };
+                    groups.forEach(g => g.querySelector('select').addEventListener('change', () => apply(true)));
+                    apply(false);
+                })();
+                // Edit mode: when a Date Closed is entered, Status becomes Closed automatically
+                (function() {
+                    const dc = modal.querySelector('input[name="ltamod-dateClosed"]');
+                    const st = modal.querySelector('select[name="ltamod-status"]');
+                    if (!dc || !st) return;
+                    const sync = () => {
+                        if (!dc.value || st.value === 'Closed') return;
+                        st.value = 'Closed';
+                        st.dataset.st = 'Closed';
+                    };
+                    dc.addEventListener('change', sync);
+                    dc.addEventListener('input', sync);
+                })();
                 // Edit mode: Nature of Incident shows its full text (text shrinks a little until it fits the box; also shown as a tooltip)
                 (function() {
                     const ns = modal.querySelector('select[name="ltamod-natureOfIncident"]');
