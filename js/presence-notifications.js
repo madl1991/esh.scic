@@ -1621,6 +1621,17 @@
 
             let projectOverdues = {};
 
+            // ── Region scope: superintendent & PCO see only their own region's projects ──
+            // Same rule as the region banner hider (backup-accounts-audit.js). Admin and other roles see all.
+            let _notifProjects = state.projects;
+            try {
+                const _nInfo = UserAccounts.getUserInfo(state.currentUser && state.currentUser.email) || {};
+                if (!state.isAdmin && (_nInfo.role === 'superintendent' || _nInfo.role === 'pco')) {
+                    const _nMine = String(_nInfo.region || '').trim().toUpperCase();
+                    _notifProjects = state.projects.filter(p => String(p.region || '').trim().toUpperCase() === _nMine);
+                }
+            } catch (e) { _notifProjects = state.projects; }
+
             // ── KPM: pre-build region -> projects map ─────────────────────────
             // dateSubmitted is saved on projs[0] (the first project per region),
             // NOT on every project individually. So we must check region-wide:
@@ -1629,7 +1640,7 @@
             // This mirrors the anySubm pattern used in the KPM summary view.
             const _KPM_MO_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
             const _kpmRegionProjects = {};
-            state.projects.forEach(p => {
+            _notifProjects.forEach(p => {
                 if (p.status === 'work-stoppage') return;
                 if (p.status === 'finished') return;
                 if (p.vals && p.vals['kpm_na'] === '1') return;
@@ -1653,7 +1664,7 @@
                 _kpmRegionOverdueMonths[reg] = missingMonths;
             });
 
-            state.projects.forEach(project => {
+            _notifProjects.forEach(project => {
                 // ── Skip work-stoppage projects entirely — they are exempt ──────
                 // Work-stoppage projects are exempt from periodic reports, but still
                 // flagged when CSHP / DOLE Cert. of Registration / DOE SO Permit / ECC is missing.

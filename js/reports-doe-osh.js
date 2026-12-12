@@ -945,15 +945,21 @@ function renderOsh2() {
                 || (_oshUserInfo.role === 'corp_nurse')
             );
 
-            // Tooltip order: highest position level first (SO IV, SO III / ESH Head, SO II, SO I); same level keeps the list order
-            const _lvl = n => ({ safetyOfficerSO4: 0, safetyOfficerSO3: 1, safetyOfficerSO2: 2, safetyOfficerSO1: 3 })[n.cat] ?? 9;
+            // Tooltip order: ESH Superintendent first (if any), then ESH Head, SO IV, SO III, SO II, SO I. Same level: alphabetical by name (LAST, FIRST).
+            const _lvl = n => {
+                const _p = String(n.pos || '').trim().toLowerCase();
+                if (_p === 'esh superintendent') return 0;
+                if (_p === 'esh head') return 1;
+                return ({ safetyOfficerSO4: 2, safetyOfficerSO3: 3, safetyOfficerSO2: 4, safetyOfficerSO1: 5 })[n.cat] ?? 9;
+            };
+            const _byLvl = (x, y) => (_lvl(x) - _lvl(y)) || String(x.name || '').localeCompare(String(y.name || ''));
 
             function makeCell(cat, reqCount, actCount, label) {
                 const CAT_NAMES = { firstAider:'First aider', safetyOfficer:'Safety officer', ohNurse:'OH nurse', ohDentist:'OH dentist', ohPhysician:'OH physician' };
                 const catName = CAT_NAMES[cat] || cat;
                 if (reqCount === 0) {
                     const _nrPeople = actual.names.filter(n => n.cat === cat);
-                    const _nrTitle = _nrPeople.length ? ' title="' + _nrPeople.slice().sort((x, y) => _lvl(x) - _lvl(y)).map((n, i) => (i + 1) + '. ' + n.name + ' (' + n.pos + ')').join('\n').replace(/"/g, '&quot;') + '"' : ' title="' + catName + ': not required"';
+                    const _nrTitle = _nrPeople.length ? ' title="' + _nrPeople.slice().sort(_byLvl).map((n, i) => (i + 1) + '. ' + n.name + ' (' + n.pos + ')').join('\n').replace(/"/g, '&quot;') + '"' : ' title="' + catName + ': not required"';
                     return `<td class="osh2-c nr" data-tip-nowrap${_nrTitle}>\u2014</td>`;
                 }
 
@@ -967,7 +973,7 @@ function renderOsh2() {
                     ? actual.names.filter(n => SO_CATS.includes(n.cat))
                     : actual.names.filter(n => n.cat === cat);
                 const namesTooltip = peopleInCat.length
-                    ? peopleInCat.slice().sort((x, y) => _lvl(x) - _lvl(y)).map((n, i) => (i + 1) + '. ' + n.name + ' (' + n.pos + ')').join('\n')
+                    ? peopleInCat.slice().sort(_byLvl).map((n, i) => (i + 1) + '. ' + n.name + ' (' + n.pos + ')').join('\n')
                     : 'None assigned';
                 const so4Warning = '';
                 const note = so4Missing ? 'Missing: SO4' : (label || '');
