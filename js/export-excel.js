@@ -1274,35 +1274,52 @@ async function exportCurrentTabToExcel() {
             ps.forEach(function(pp){const v=getDlOne(pp); if (v!=='?'&&v!=='—'&&v!==''){tot+=Number(v)||0; known=true;}});
             return known?tot:getDlOne(ps[0]);
         }
-        // Classification count: one per injured person
-        function _cnt(list,name){
-            let n=0;
+        // Same year rule as the app; uses date reported when there is no date of accident
+        function _inYear(e){
+            return typeof _ltaEntryInSelectedYear!=='function'||_ltaEntryInSelectedYear({dateOfAccident:e.dateOfAccident||e.dateReported});
+        }
+        function _yearEntries(p){return ((p.vals&&p.vals['lta-registry_entries'])||[]).filter(_inYear);}
+        // Classification count: one per injured person. Ignores capital letters and a trailing "s".
+        const SUM_CLS=['lta','medical treatment','first aid','fatality','high-potential incident','dangerous occurrence','near mis'];
+        function _counts(list){
+            const n=new Array(SUM_CLS.length+1).fill(0); // last = others / blank
             list.forEach(function(e){
                 const ps=(typeof window.ltaEntryPersons==='function')?window.ltaEntryPersons(e):[e];
-                ps.forEach(function(pp){if (pp.incidentClassification===name) n++;});
+                ps.forEach(function(pp){
+                    const i=SUM_CLS.indexOf(String(pp.incidentClassification||'').trim().toLowerCase().replace(/s$/,''));
+                    n[i<0?SUM_CLS.length:i]++;
+                });
             });
             return n;
         }
         const wb=eshNewWorkbook('ESH');
         // Summary sheet
         const sumWs=wb.addWorksheet('Summary');
-        _xTitle(sumWs,'INCIDENT & ACCIDENT REGISTRY — '+year,7);
-        const sHdr=sumWs.addRow(['REGION','TOTAL','LTA','MEDICAL TREATMENT','FIRST AID','FATALITY','HIGH POTENTIAL']);
+        _xTitle(sumWs,'INCIDENT & ACCIDENT REGISTRY — '+year,11);
+        const sHdr=sumWs.addRow(['REGION','NO. OF AIIR','TOTAL (INJURED / INCIDENT)','LTA','MEDICAL TREATMENT','FIRST AID','FATALITY','HIGH POTENTIAL','DANGEROUS OCC.','NEAR MISS','OTHERS']);
         sHdr.height=22; sHdr.eachCell(_xHdr);
         let sri=3;
+        const sumTot=new Array(10).fill(0);
         REGIONS.forEach(function(region){
             const rp=projs.filter(function(p){return (p.region||'').toUpperCase()===region;});
             if (!rp.length) return;
-            const rE=rp.flatMap(function(p){return p.vals&&p.vals['lta-registry_entries']?p.vals['lta-registry_entries']:[];});
-            const dr=sumWs.addRow([region,rE.length,_cnt(rE,'LTA'),_cnt(rE,'Medical Treatment'),_cnt(rE,'First Aid'),_cnt(rE,'Fatality'),_cnt(rE,'High-Potential incident')]);
+            const list=rp.flatMap(_yearEntries);
+            const n=_counts(list);
+            const nums=[list.length,n.reduce(function(t,v){return t+v;},0)].concat(n);
+            nums.forEach(function(v,i){sumTot[i]+=v;});
+            const dr=sumWs.addRow([region].concat(nums));
             dr.height=16; dr.getCell(1).font={bold:true,size:9,name:'Calibri'}; dr.getCell(1).alignment={vertical:'middle'};
-            for (let ci=2;ci<=7;ci++){_xData(dr.getCell(ci),'center');}
-            const ltaCell=dr.getCell(3); const ltaV=parseInt(dr.getCell(3).value);
+            for (let ci=2;ci<=11;ci++){_xData(dr.getCell(ci),'center');}
+            const ltaCell=dr.getCell(4); const ltaV=parseInt(ltaCell.value);
             if (!isNaN(ltaV)&&ltaV>0){ltaCell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFCDD2'}};ltaCell.font={bold:true,size:9,name:'Calibri',color:{argb:'FFB71C1C'}};}
-            if (sri%2===0) _xAlt(dr,7);
+            if (sri%2===0) _xAlt(dr,11);
             sri++;
         });
-        sumWs.getColumn(1).width=28; for (let ci=2;ci<=7;ci++) sumWs.getColumn(ci).width=18;
+        const sGrand=sumWs.addRow(['TOTAL'].concat(sumTot));
+        sGrand.height=20;
+        sGrand.eachCell(function(c,ci){c.font={bold:true,size:10,name:'Calibri'};c.alignment={vertical:'middle',horizontal:ci===1?'left':'center'};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+C_TOT_BG}};});
+        sumWs.getColumn(1).width=28; for (let ci=2;ci<=11;ci++) sumWs.getColumn(ci).width=18;
+        sumWs.getColumn(3).width=28;
         sumWs.views=[{state:'frozen',ySplit:2,activeCell:'A3'}];
 
         // One sheet per region with detail rows
@@ -1311,41 +1328,49 @@ async function exportCurrentTabToExcel() {
             if (!rp.length) return;
             const sheetName=region.replace(/[*?:/\\[\]]/g,'').substring(0,31);
             const ws=wb.addWorksheet(sheetName);
-            const cols=15;
+            const cols=17;
             _xTitle(ws,region+' — INCIDENT REGISTRY — '+year,cols);
-            const hdr=ws.addRow(['#','PROJECT','AIIR NO.','DATE OF ACCIDENT','CLASSIFICATION','NATURE OF INCIDENT','ENVIRONMENTAL SOURCE','ENVIRONMENTAL TYPES OF INCIDENT','INJURED PERSON','NATURE OF INJURY','BODY PARTS AFFECTED','CAUSE OF INJURY','AGENT OF INJURY','DAYS LOST','ROOT CAUSE']);
-            hdr.height=22; hdr.eachCell(_xHdr);
-            let ri=3,rowNum=1;
+            const hdr=ws.addRow(['#','PROJECT','AIIR NO.','DATE OF ACCIDENT','CLASSIFICATION','NATURE OF INCIDENT','ENVIRONMENTAL SOURCE','ENVIRONMENTAL TYPES OF INCIDENT','INJURED PERSON','AGE','POSITION','NATURE OF INJURY','BODY PARTS AFFECTED','CAUSE OF INJURY','AGENT OF INJURY','DAYS LOST','ROOT CAUSE']);
+            hdr.height=32; hdr.eachCell(_xHdr);
+            let rowNum=1,aiirW=14;
             rp.forEach(function(proj){
-                const entries=(proj.vals&&proj.vals['lta-registry_entries'])||[];
+                // Oldest first within each project, then by AIIR No.
+                const _dt=function(e){return String(e.dateOfAccident||e.dateReported||'9999');};
+                const entries=_yearEntries(proj).sort(function(a,b){return _dt(a).localeCompare(_dt(b))||String(a.aiirNo||'').localeCompare(String(b.aiirNo||''),undefined,{numeric:true});});
                 entries.forEach(function(e,pIdx){
                     const _ps=(typeof window.ltaEntryPersons==='function')?window.ltaEntryPersons(e):[e];
-                    const _jn=function(f){return _ps.length<2?f(_ps[0]):_ps.map(function(pp,i){return (i+1)+') '+f(pp);}).join(' | ');};
-                    const nat=_jn(function(pp){return Array.isArray(pp.natureOfInjury)?pp.natureOfInjury.join(', '):(pp.natureOfInjury||'');});
-                    const bpa=_jn(function(pp){return Array.isArray(pp.bodyPartsAffected)?pp.bodyPartsAffected.join(', '):(pp.bodyPartsAffected||'');});
-                    const cai=_jn(function(pp){return Array.isArray(pp.causeOfInjury)?pp.causeOfInjury.map(function(v){return window._ltaCbLabel?window._ltaCbLabel(v,pp.causeOfInjuryOther):v;}).join(', '):(pp.causeOfInjury||'');});
-                    const agi=_jn(function(pp){return Array.isArray(pp.agentOfInjury)?pp.agentOfInjury.map(function(v){return window._ltaCbLabel?window._ltaCbLabel(v,pp.agentOfInjuryOther):v;}).join(', '):(pp.agentOfInjury||'');});
-                    const cl=_ps.length<2?(e.incidentClassification||''):_ps.map(function(pp,i){return (i+1)+') '+(pp.incidentClassification||'');}).join(' | ');
-                    const _isLta=_ps.some(function(pp){return pp.incidentClassification==='LTA';});
-                    const _isFat=_ps.some(function(pp){return pp.incidentClassification==='Fatality';});
+                    const _list=function(v,other){return Array.isArray(v)?v.map(function(x){return other!==undefined&&window._ltaCbLabel?window._ltaCbLabel(x,other):x;}).join(', '):(v||'');};
+                    // Name and age go in separate columns (old entries have the age at the end of the name)
+                    const _who=function(pp){return window._ltaSplitNameAge?window._ltaSplitNameAge(pp.injuredPersonName,pp.injuredPersonAge):{name:pp.injuredPersonName||'',age:pp.injuredPersonAge||''};};
+                    const _age=function(pp){const a=_who(pp).age; if (a) return Number(a)||a; if (pp.injuredPersonName==='N/A') return 'N/A'; return pp.injuredPersonAgeTBU?'To be updated':'';};
                     const noi=(e.natureOfIncident==='Others'?(e.natureOfIncidentOther||'Others'):(e.natureOfIncident||''));
                     const envSrc=(e.natureOfIncident==='Environmental Accident')?(e.envSource||''):'';
                     const envTyp=(e.natureOfIncident==='Environmental Accident'&&Array.isArray(e.envTypes))?e.envTypes.join(', '):'';
-                    const dr=ws.addRow([rowNum++,proj.name||'',e.aiirNo||'',e.dateOfAccident||'',cl,noi,envSrc,envTyp,_jn(function(pp){return (pp.injuredPersonName||'')+(pp.injuredPersonAge?', '+pp.injuredPersonAge:'');}),nat,bpa,cai,agi,getDl(e),(e.rootCause||'').substring(0,200)]);
-                    dr.height=16;
-                    dr.getCell(1).font={size:9,name:'Calibri'}; dr.getCell(1).alignment={vertical:'middle',horizontal:'center'};
-                    dr.getCell(2).font={bold:true,size:9,name:'Calibri'}; dr.getCell(2).alignment={vertical:'middle'};
-                    for (let ci=3;ci<=15;ci++){_xData(dr.getCell(ci),ci<=3||ci===14?'center':'left');}
-                    const clCell=dr.getCell(5);
-                    if (_isLta){clCell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFCDD2'}};clCell.font={bold:true,size:9,name:'Calibri',color:{argb:'FFB71C1C'}};}
-                    else if (_isFat){clCell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFB71C1C'}};clCell.font={bold:true,size:9,name:'Calibri',color:{argb:'FFFFFFFF'}};}
-                    if (pIdx%2===0) _xAlt(dr,cols);
-                    ri++;
+                    const date=e.dateOfAccident||e.dateReported||'Not stated';
+                    const no=rowNum++, first=ws.rowCount+1;
+                    const total=Math.max(16,Math.ceil(String(e.rootCause||'').length/70)*12+4);
+                    aiirW=Math.max(aiirW,String(e.aiirNo||'').length+3);
+                    // One row per injured person
+                    _ps.forEach(function(pp){
+                        const dr=ws.addRow([no,proj.name||'',e.aiirNo||'',date,pp.incidentClassification||'',noi,envSrc,envTyp,
+                            String(_who(pp).name||'').toUpperCase(),_age(pp),String(pp.occupation||'').toUpperCase(),
+                            _list(pp.natureOfInjury),_list(pp.bodyPartsAffected),_list(pp.causeOfInjury,pp.causeOfInjuryOther),_list(pp.agentOfInjury,pp.agentOfInjuryOther),
+                            _ps.length<2?getDl(e):getDlOne(pp),String(e.rootCause||'').substring(0,32000)]);
+                        dr.height=Math.min(409,Math.max(16,Math.ceil(total/_ps.length)));
+                        dr.getCell(1).font={size:9,name:'Calibri'}; dr.getCell(1).alignment={vertical:'middle',horizontal:'center'};
+                        dr.getCell(2).font={bold:true,size:9,name:'Calibri'}; dr.getCell(2).alignment={vertical:'middle'};
+                        for (let ci=3;ci<=17;ci++){_xData(dr.getCell(ci),ci<=3||ci===10||ci===16?'center':'left');}
+                        dr.getCell(17).alignment={vertical:'middle',horizontal:'left',wrapText:true};
+                        if (pIdx%2===0) _xAlt(dr,cols);
+                        const clCell=dr.getCell(5);
+                        if (pp.incidentClassification==='LTA'){clCell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFCDD2'}};clCell.font={bold:true,size:9,name:'Calibri',color:{argb:'FFB71C1C'}};}
+                        else if (pp.incidentClassification==='Fatality'){clCell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFB71C1C'}};clCell.font={bold:true,size:9,name:'Calibri',color:{argb:'FFFFFFFF'}};}
+                    });
+                    // Merge the cells that are the same for the whole AIIR
+                    if (_ps.length>1) [1,2,3,4,6,7,8,17].forEach(function(c){ws.mergeCells(first,c,ws.rowCount,c);});
                 });
             });
-            ws.getColumn(1).width=5; ws.getColumn(2).width=30; ws.getColumn(3).width=16;
-            ws.getColumn(4).width=14; ws.getColumn(5).width=20; ws.getColumn(6).width=24; ws.getColumn(7).width=16; ws.getColumn(8).width=36;
-            ws.getColumn(9).width=22; ws.getColumn(10).width=22; ws.getColumn(11).width=22; ws.getColumn(12).width=26; ws.getColumn(13).width=26; ws.getColumn(14).width=10; ws.getColumn(15).width=36;
+            [5,30,aiirW,22,20,24,18,36,26,14,22,22,22,26,26,10,70].forEach(function(w,i){ws.getColumn(i+1).width=w;});
             ws.views=[{state:'frozen',ySplit:2,activeCell:'A3'}];
         });
         await _xSave(wb,'lta-registry'); return;
@@ -3515,14 +3540,17 @@ async function exportPersonnelExcel() {
 
     // ── Build Summary sheet ───────────────────────────────────────────────────
     const summaryWs = wb.addWorksheet('Summary');
+    summaryWs.addRow(['ESH PERSONNEL — SUMMARY']);
+    summaryWs.mergeCells(1, 1, 1, 3);
+    summaryWs.getCell('A1').font = { bold: true, size: 13, name: 'Calibri' };
     summaryWs.addRow(['REGION', 'Total Personnel', '# of Projects']);
-    ['A1','B1','C1'].forEach(addr => {
+    ['A2','B2','C2'].forEach(addr => {
         const cell = summaryWs.getCell(addr);
         cell.font      = { bold: true, color: { argb: 'FFFFFFFF' }, size: 12, name: 'Calibri' };
         cell.fill      = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + COLOR_BANNER_BG } };
         cell.alignment = { horizontal: 'left', vertical: 'middle' };
     });
-    summaryWs.getRow(1).height = 20;
+    summaryWs.getRow(2).height = 20;
 
     const sortedRegions = REGION_ORDER.filter(r => regionGroups[r]);
     const otherRegions  = Object.keys(regionGroups).filter(r => !REGION_ORDER.includes(r));
@@ -3537,7 +3565,7 @@ async function exportPersonnelExcel() {
         totalP += pCount; totalProj += prCount;
     });
 
-    const totalRowIdx = allRegions.length + 2;
+    const totalRowIdx = allRegions.length + 3;
     summaryWs.addRow(['TOTAL', totalP, totalProj]);
     ['A','B','C'].forEach(col => applyTotalStyle(summaryWs.getCell(`${col}${totalRowIdx}`)));
 
@@ -3571,6 +3599,9 @@ async function exportPersonnelExcel() {
         autoFitCols(ws, allDataRows, COL_WIDTHS);
 
         // ── Header row ────────────────────────────────────────────────────────
+        const titleRow = ws.addRow([`ESH PERSONNEL — ${region}`]);
+        ws.mergeCells(titleRow.number, 1, titleRow.number, 17);
+        titleRow.getCell(1).font = { bold: true, size: 13, name: 'Calibri' };
         const headerRow = ws.addRow(COL_HEADERS);
         headerRow.height = 22;
         headerRow.eachCell(cell => applyHeaderStyle(cell));
@@ -3608,7 +3639,7 @@ async function exportPersonnelExcel() {
         });
 
         // Freeze top header row
-        ws.views = [{ state: 'frozen', ySplit: 1, activeCell: 'A2' }];
+        ws.views = [{ state: 'frozen', ySplit: 2, activeCell: 'A3' }];
     });
 
     // ── Download ──────────────────────────────────────────────────────────────
