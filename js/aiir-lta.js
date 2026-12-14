@@ -809,7 +809,7 @@
                         <div class="lta-field">
                             <label>Injured Person Name</label>
                             <input type="text" name="ltamod-injuredPersonName" id="ltamod-injperson-${pId}"
-                                value="${_ipEsc(_ipNa.name)}"
+                                value="${_ipEsc(String(_ipNa.name||'').toUpperCase())}"
                                 ${dis} ${_ipNA?'placeholder="N/A — Not Applicable"':'placeholder="e.g. Juan dela Cruz"'}
                                 style="${_ipGrey}">
                         </div>
@@ -828,7 +828,7 @@
                         </div>
                         <div class="lta-field">
                             <label>Occupation</label>
-                            <input type="text" name="ltamod-occupation" value="${(!canEdit && _ipNA) ? '' : (e.occupation||'')}" ${dis} placeholder="e.g. Mason/Carpenter">
+                            <input type="text" name="ltamod-occupation" value="${(!canEdit && _ipNA) ? '' : String(e.occupation||'').toUpperCase()}" ${dis} placeholder="e.g. Mason/Carpenter">
                         </div>
                         </div>
                         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;">
@@ -1109,6 +1109,14 @@
                 modal.addEventListener('input', ev => { if (ev.target && ev.target.tagName === 'TEXTAREA') window._ltaGrowOne(ev.target); });
                 // Edit mode: remember if the user changed anything (used by the close warning)
                 const _mark = ev => { if (ev.isTrusted) modal.dataset.dirty = '1'; };
+                // Name and occupation are typed in capital letters
+                modal.addEventListener('input', ev => {
+                    const t = ev.target;
+                    if (!t.matches('[name="ltamod-injuredPersonName"], [name="ltamod-occupation"], [data-pf="injuredPersonName"], [data-pf="occupation"]')) return;
+                    const from = t.selectionStart, to = t.selectionEnd;
+                    t.value = t.value.toUpperCase();
+                    t.setSelectionRange(from, to);
+                });
                 modal.addEventListener('input', _mark);
                 modal.addEventListener('change', _mark);
                 modal.addEventListener('click', ev => {
@@ -1313,7 +1321,7 @@
                             const na = window._ltaSplitNameAge(x.injuredPersonName, x.injuredPersonAge);
                             const tbu = !!x.injuredPersonAgeTBU && !na.age;
                             return `<div style="display:flex;gap:6px;align-items:center;">
-                            <input type="text" data-pf="injuredPersonName" value="${esc(na.name)}" ${dis} placeholder="e.g. Juan dela Cruz" style="flex:1;min-width:0;">
+                            <input type="text" data-pf="injuredPersonName" value="${esc(String(na.name||'').toUpperCase())}" ${dis} placeholder="e.g. Juan dela Cruz" style="flex:1;min-width:0;">
                             <input type="text" inputmode="numeric" maxlength="2" data-pf="injuredPersonAge" value="${esc(na.age)}" ${dis} ${tbu?'readonly':''} placeholder="${tbu?'TBU':'Age'}"
                                 oninput="this.value=this.value.replace(/\\D/g,'')" style="width:64px;flex:none;text-align:center;${tbu?'border-style:dashed;opacity:0.65;':''}">
                         </div>
@@ -1324,7 +1332,7 @@
                         </label>`;
                         })()}</div>
                     <div class="lta-field"><label>Occupation</label>
-                        <input type="text" data-pf="occupation" value="${esc(x.occupation)}" ${dis} placeholder="e.g. Mason/Carpenter"></div>
+                        <input type="text" data-pf="occupation" value="${esc(String(x.occupation||'').toUpperCase())}" ${dis} placeholder="e.g. Mason/Carpenter"></div>
                     <div class="lta-field"><label>Incident Classification</label>
                         <select data-pf="incidentClassification" ${dis} onchange="window._ltaPersonsRefreshAll()">
                             <option value="">- Select -</option>
@@ -1467,10 +1475,10 @@
                 };
                 const cls = q('incidentClassification').value;
                 const p = {
-                    injuredPersonName: q('injuredPersonName').value.trim(),
+                    injuredPersonName: q('injuredPersonName').value.trim().toUpperCase(),
                     injuredPersonAgeTBU: !!q('injuredPersonAgeTBU').checked,
                     injuredPersonAge: q('injuredPersonAgeTBU').checked ? '' : q('injuredPersonAge').value.trim(),
-                    occupation: q('occupation').value.trim(),
+                    occupation: q('occupation').value.trim().toUpperCase(),
                     incidentClassification: cls,
                     natureOfInjury: vals('ni'),
                     bodyPartsAffected: vals('bp'),
@@ -1788,6 +1796,7 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                 const el = modal.querySelector(`[name="ltamod-${f}"]`);
                 if (el) entry[f] = el.value;
             });
+            ['injuredPersonName', 'occupation'].forEach(f => { if (entry[f]) entry[f] = String(entry[f]).toUpperCase(); });
             {   // Age to be updated: no age saved until the box is filled
                 const _tbu = modal.querySelector('[name="ltamod-injuredPersonAgeTBU"]');
                 entry.injuredPersonAgeTBU = !!(_tbu && _tbu.checked);
@@ -2107,7 +2116,7 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                             const dlCls = (dlMethod !== 'na' && dl > 0) ? ' bad' : ' z';
                             const stCls = e.status === 'Closed' ? 'closed' : e.status === 'Ongoing' ? 'ongoing' : 'open';
                             const classifLabel = ltaEntryClassLabel(e) || '—';
-                            const personLabel  = e.injuredPersonName === 'N/A' ? 'N/A' : (e.injuredPersonName ? (e.injuredPersonName + (e.injuredPersonAge ? ', ' + e.injuredPersonAge : '')) : '—');
+                            const personLabel  = e.injuredPersonName === 'N/A' ? 'N/A' : (e.injuredPersonName ? (String(e.injuredPersonName).toUpperCase() + (e.injuredPersonAge ? ', ' + e.injuredPersonAge : (e.injuredPersonAgeTBU ? ' <span style="background:#fff3cd;color:#8a5a00;border-radius:8px;padding:1px 8px;font-size:0.7rem;font-weight:700;">Age TBU</span>' : ''))) : '—');
                             const _natRaw      = e.natureOfIncident === 'Others' ? (e.natureOfIncidentOther || 'Others') : (e.natureOfIncident || '');
                             const natureLabel  = _natRaw ? (typeof esc === 'function' ? esc(_natRaw) : _natRaw) : '';
                             const accidentDate = e.dateOfAccident || (e.dateReported ? `${e.dateReported}` : '—');
@@ -2115,9 +2124,9 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                             
                             // One line per entry: AIIR No., date, person · classification, days charged, status (dot + word).
                             html += `<div class="lta-row-item" onclick="openLtaModal('${pnSafe}',${origIdx},false)">
-                                <span class="lr-id">${aiirLabel}</span>
-                                <span class="lr-dt">${accidentDate}</span>
-                                <span class="lr-who">${e.injuredPersonName === 'N/A' ? '' : personLabel + (ltaEntryPersons(e).length > 1 ? ' +' + (ltaEntryPersons(e).length - 1) + ' more' : '') + ' · '}${classifLabel}${natureLabel ? ' · ' + natureLabel : ''}</span>
+                                <span class="lr-id" style="display:inline-block;flex:none;white-space:nowrap;width:${Math.max(...entries.map(x => String(x.aiirNo || 'No AIIR No.').length))}ch;">${aiirLabel}</span>
+                                <span class="lr-dt" style="display:inline-block;flex:none;white-space:nowrap;width:11ch;">${accidentDate}</span>
+                                <span class="lr-who">${e.injuredPersonName === 'N/A' ? '' : personLabel + (e.occupation ? ' · ' + String(e.occupation).toUpperCase().replace(/&/g, '&amp;').replace(/</g, '&lt;') : '') + (ltaEntryPersons(e).length > 1 ? ' +' + (ltaEntryPersons(e).length - 1) + ' more' : '') + ' · '}${classifLabel}${natureLabel ? ' · ' + natureLabel : ''}</span>
                                 <span class="lr-dy${dlCls}">${dlTxt}</span>
                                 <span class="lr-st ${stCls}"><i></i>${e.status||'Open'}</span>
                                 ${(state.isEditing && canEdit) ? `<span class="lr-act">
