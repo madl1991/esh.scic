@@ -2107,7 +2107,9 @@
             if (!entry) return [];
             const pick = (s, cls) => ({
                 injuredPersonName: s.injuredPersonName, occupation: s.occupation,
-                natureOfInjury: s.natureOfInjury, bodyPartsAffected: s.bodyPartsAffected,
+                injuredPersonAge: s.injuredPersonAge, injuredPersonAgeTBU: s.injuredPersonAgeTBU,
+                natureOfInjury: s.natureOfInjury, natureOfInjuryOther: s.natureOfInjuryOther,
+                bodyPartsAffected: s.bodyPartsAffected, bodyPartsAffectedOther: s.bodyPartsAffectedOther,
                 causeOfInjury: s.causeOfInjury, causeOfInjuryOther: s.causeOfInjuryOther,
                 agentOfInjury: s.agentOfInjury, agentOfInjuryOther: s.agentOfInjuryOther,
                 incidentClassification: cls,

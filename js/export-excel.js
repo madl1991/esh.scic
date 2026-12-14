@@ -1354,7 +1354,7 @@ async function exportCurrentTabToExcel() {
                     _ps.forEach(function(pp){
                         const dr=ws.addRow([no,proj.name||'',e.aiirNo||'',date,pp.incidentClassification||'',noi,envSrc,envTyp,
                             String(_who(pp).name||'').toUpperCase(),_age(pp),String(pp.occupation||'').toUpperCase(),
-                            _list(pp.natureOfInjury),_list(pp.bodyPartsAffected),_list(pp.causeOfInjury,pp.causeOfInjuryOther),_list(pp.agentOfInjury,pp.agentOfInjuryOther),
+                            _list(pp.natureOfInjury,pp.natureOfInjuryOther),_list(pp.bodyPartsAffected,pp.bodyPartsAffectedOther),_list(pp.causeOfInjury,pp.causeOfInjuryOther),_list(pp.agentOfInjury,pp.agentOfInjuryOther),
                             _ps.length<2?getDl(e):getDlOne(pp),String(e.rootCause||'').substring(0,32000)]);
                         dr.height=Math.min(409,Math.max(16,Math.ceil(total/_ps.length)));
                         dr.getCell(1).font={size:9,name:'Calibri'}; dr.getCell(1).alignment={vertical:'middle',horizontal:'center'};
@@ -1615,7 +1615,7 @@ async function exportCurrentTabToExcel() {
                     ipRows.push({ proj: proj.name || '', region: proj.region || '', aiir: e.aiirNo || '', date: e.dateOfAccident || e.dateReported || '',
                         cls: pp.incidentClassification || e.incidentClassification || '', name: _sp.name || '',
                         age: age, tbu: tbu, brk: tbu ? 'To be updated' : _ipBracket(age), pos: _ipPos(pp.occupation), dateSrc: e.dateOfAccident ? '' : (e.dateReported ? ' (reported)' : ''),
-                        nat: _ipList(pp.natureOfInjury), mech: _ipList(pp.causeOfInjury, pp.causeOfInjuryOther),
+                        nat: _ipList(pp.natureOfInjury, pp.natureOfInjuryOther), mech: _ipList(pp.causeOfInjury, pp.causeOfInjuryOther),
                         agent: _ipList(pp.agentOfInjury, pp.agentOfInjuryOther), facs: facs });
                 });
             });
@@ -1681,7 +1681,7 @@ async function exportCurrentTabToExcel() {
         }
         _ipCountSheet('Age Bracket', 'AGE BRACKET OF INJURED PERSONS', 'AGE BRACKET', function(r){ return [r.brk]; }, ipBrk);
         _ipCountSheet('Position', 'POSITION OF INJURED PERSONS', 'POSITION', function(r){ return r.pos === 'Not stated' ? [] : [r.pos]; });
-        _ipCountSheet('Nature of Injury', 'NATURE OF INJURY', 'NATURE OF INJURY', function(r){ return r.nat; });
+        _ipCountSheet('Nature of Injury', 'NATURE OF INJURY', 'NATURE OF INJURY', function(r){ return r.nat.map(function(v){ return /^others/i.test(v) ? 'Others' : v; }); });
 
 
         await _xSave(wb,'tabulation'); return;

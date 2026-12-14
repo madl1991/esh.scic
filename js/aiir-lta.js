@@ -838,7 +838,7 @@
                         </div>
                         <div class="lta-field">
                             <label>Body Parts Affected</label>
-                            ${window._ltaMultiField({code:'bp',pId,canEdit,na:(e.injuredPersonName==='N/A'),val:e.bodyPartsAffected,list:(typeof LTA_BODY_PARTS!=='undefined'?LTA_BODY_PARTS:[]),search:'Search body part...'})}
+                            ${window._ltaMultiField({code:'bp',pId,canEdit,na:(e.injuredPersonName==='N/A'),val:e.bodyPartsAffected,hasOther:true,other:e.bodyPartsAffectedOther,list:(typeof LTA_BODY_PARTS!=='undefined'?LTA_BODY_PARTS:[]),search:'Search body part...'})}
                         </div>
                         <div class="lta-field">
                             <label>Cause of Injury</label>
@@ -1288,7 +1288,7 @@
                 const ddId = 'ltamod-p' + k + '-' + key + '-dd-' + pId;
                 const prvId = 'ltamod-p' + k + '-' + key + '-preview-' + pId;
                 const panId = 'ltamod-p' + k + '-' + key + '-panel-' + pId;
-                const hasOther = (key === 'ni' || key === 'ci' || key === 'ag');
+                const hasOther = (key === 'ni' || key === 'bp' || key === 'ci' || key === 'ag');
                 if (!canEdit) {
                     return '<div class="lta-field"><label>' + label + '</label>' + (vals.length
                         ? '<ul class="lta-plain-list">' + vals.map(s => '<li>' + esc(window._ltaCbLabel(s, other)) + '</li>').join('') + '</ul>'
@@ -1339,7 +1339,7 @@
                             ${classes.map(o => '<option value="' + esc(o) + '"' + (clsVal === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('')}
                         </select></div>
                     ${dd('ni', 'Nature of Injury', (typeof LTA_NATURE_OF_INJURY !== 'undefined' ? LTA_NATURE_OF_INJURY : []), arr(x.natureOfInjury), x.natureOfInjuryOther)}
-                    ${dd('bp', 'Body Parts Affected', (typeof LTA_BODY_PARTS !== 'undefined' ? LTA_BODY_PARTS : []), arr(x.bodyPartsAffected), '')}
+                    ${dd('bp', 'Body Parts Affected', (typeof LTA_BODY_PARTS !== 'undefined' ? LTA_BODY_PARTS : []), arr(x.bodyPartsAffected), x.bodyPartsAffectedOther)}
                     ${dd('ci', 'Cause of Injury', (typeof LTA_CAUSE_OF_INJURY !== 'undefined' ? LTA_CAUSE_OF_INJURY : []), arr(x.causeOfInjury), x.causeOfInjuryOther)}
                     ${dd('ag', 'Agent of Injury', (typeof LTA_AGENT_OF_INJURY !== 'undefined' ? LTA_AGENT_OF_INJURY : []), arr(x.agentOfInjury), x.agentOfInjuryOther)}
                     <div class="lta-field"><label>Days lost method</label>
@@ -1488,6 +1488,7 @@
                     scheduledChargeItem: q('scheduledChargeItem').value
                 };
                 p.natureOfInjuryOther = p.natureOfInjury.some(v => /^others/i.test(v)) ? other('ni') : '';
+                p.bodyPartsAffectedOther = p.bodyPartsAffected.some(v => /^others/i.test(v)) ? other('bp') : '';
                 p.causeOfInjuryOther = p.causeOfInjury.some(v => /^others/i.test(v)) ? other('ci') : '';
                 p.agentOfInjuryOther = p.agentOfInjury.some(v => /^others/i.test(v)) ? other('ag') : '';
                 p.injuryType = window.ltaEffectiveInjuryType({ incidentClassification: cls, injuryType: card.dataset.userType || q('injuryType').value });
@@ -1661,7 +1662,7 @@
                 preview.title = real.join('\n');
                 return;
             }
-            // Inline "please specify" input (Nature / Cause / Agent of Injury)
+            // Inline "please specify" input (Nature / Body Parts / Cause / Agent of Injury)
             const otherInp = document.getElementById(previewId.replace('-preview-', '-other-'));
             const hasOther = checked.some(v => /^others/i.test(v));
             if (otherInp) {
@@ -1826,6 +1827,8 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
             const bpDd = document.getElementById('ltamod-bp-dd-' + pId);
             if (bpDd) {
                 entry.bodyPartsAffected = Array.from(bpDd.querySelectorAll('input[type=checkbox]:checked')).map(c => c.value);
+                entry.bodyPartsAffectedOther = entry.bodyPartsAffected.some(v => /^others/i.test(v))
+                    ? (document.getElementById('ltamod-bp-other-' + pId)?.value || '').trim() : '';
             }
             const ciDd = document.getElementById('ltamod-ci-dd-' + pId);
             if (ciDd) {
@@ -1874,6 +1877,7 @@ window._ltaCARowHtml = function(pId, r, canEdit, dis) {
                 entry.causeOfInjury = [];
                 entry.agentOfInjury = [];
                 entry.natureOfInjuryOther = '';
+                entry.bodyPartsAffectedOther = '';
                 entry.causeOfInjuryOther = '';
                 entry.agentOfInjuryOther = '';
                 entry.occupation = '';
