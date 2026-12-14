@@ -62,7 +62,7 @@
             try {
             // Universal Excel button visibility (mirrors changeTab logic)
             const _rxNoRoles  = ['superintendent','pco','corp_nurse'];
-            const _rxNoTabs   = ['settings'];
+            const _rxNoTabs   = ['headlines', 'settings'];
             const _rxPersonOk = (state.currentTab !== 'personnel') || (state.isAdmin || state.userRole === 'manager');
             const _rxShowXl   = !_rxNoRoles.includes(state.userRole) && !_rxNoTabs.includes(state.currentTab) && _rxPersonOk;
             const _rxUniBtn   = document.getElementById('export-excel-btn');

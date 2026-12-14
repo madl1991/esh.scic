@@ -5068,3 +5068,36 @@ async function exportEnvMonitoringExcel() {
         showToast('Environmental Monitoring export failed. Check console for details.', 'error');
     }
 }
+
+
+// ── Thousands separator (comma) for every numeric cell in every Excel export ──
+// Runs once, right before the file is downloaded, so all exporters are covered.
+// Display only: cell values stay numbers. Cells that already have a numFmt (dates, %) are skipped.
+function eshApplyThousandsFormat(wb) {
+    wb.eachSheet(function (ws) {
+        ws.eachRow({ includeEmpty: false }, function (row) {
+            row.eachCell({ includeEmpty: false }, function (cell) {
+                if (cell.numFmt && cell.numFmt !== 'General') return;
+                let v = cell.value;
+                if (v && typeof v === 'object' && !(v instanceof Date) && typeof v.result === 'number') v = v.result; // formula cell
+                if (typeof v !== 'number' || !isFinite(v)) return;
+                if (Math.abs(v) < 1000 || Math.abs(v) >= 1e10) return; // small numbers need no comma; 10+ digits are IDs
+                const s = String(v);
+                if (/e/i.test(s)) return;
+                const dot = s.indexOf('.');
+                const dec = dot === -1 ? 0 : Math.min(s.length - dot - 1, 6);
+                cell.numFmt = '#,##0' + (dec ? '.' + '0'.repeat(dec) : '');
+            });
+        });
+    });
+}
+(function () {
+    if (typeof window.eshDownloadXlsx !== 'function' || window.eshDownloadXlsx._thousands) return;
+    const _orig = window.eshDownloadXlsx;
+    const _wrapped = function (wb) {
+        try { eshApplyThousandsFormat(wb); } catch (e) { console.warn('Thousands format skipped:', e); }
+        return _orig.apply(this, arguments);
+    };
+    _wrapped._thousands = true;
+    window.eshDownloadXlsx = _wrapped;
+})();

@@ -1667,7 +1667,7 @@
             
             // Universal Excel export button visibility
             const _xlNoRoles  = ['superintendent', 'pco', 'corp_nurse'];
-            const _xlNoTabs   = ['settings'];
+            const _xlNoTabs   = ['headlines', 'settings'];
             const _xlPersonOk = (t !== 'personnel') || (state.isAdmin || state.userRole === 'manager');
             const _showXl     = !_xlNoRoles.includes(state.userRole) && !_xlNoTabs.includes(t) && _xlPersonOk;
             const _uniXlBtn   = document.getElementById('export-excel-btn');
