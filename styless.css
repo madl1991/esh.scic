@@ -11938,3 +11938,19 @@ body.dark-mode #p-position-summary { --nm-dark: #181d1a; --nm-light: rgba(255,25
 html body #p-position-summary .ps-c { box-shadow: 3px 3px 5px var(--nm-dark), -2px -2px 4px var(--nm-light); }
 html body #p-position-summary .ps-c:hover { box-shadow: 2px 2px 3px var(--nm-dark), -1px -1px 3px var(--nm-light); }
 html body #p-position-summary .ps-c:active { box-shadow: inset 2px 2px 4px var(--nm-dark), inset -2px -2px 4px var(--nm-light); }
+
+/* Incident Tabulation — category chart per project */
+.tab-cat-card { margin: 16px; padding: 14px 16px; border: 1px solid #c8e6c9; border-radius: 10px; background: var(--bg-card); }
+.tab-cat-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.tab-cat-mid { flex: 1; text-align: center; }
+.tab-cat-title { font-size: .95rem; font-weight: 700; color: #1b5e20; }
+.tab-cat-sub { font-size: .75rem; color: #66766a; }
+.tab-cat-nav { width: 34px; height: 34px; border-radius: 8px; border: 1px solid #c8e6c9; background: #e8f5e9; color: #1b5e20; font-size: 1.3rem; line-height: 1; cursor: pointer; }
+.tab-cat-nav:hover { background: #c5e8c3; }
+.tab-cat-wrap { position: relative; width: 100%; }
+.tab-cat-empty { padding: 28px 0; text-align: center; font-size: .85rem; color: #66766a; }
+body.dark-mode .tab-cat-card { border-color: rgba(255,255,255,0.14); }
+body.dark-mode .tab-cat-title { color: #81c784; }
+body.dark-mode .tab-cat-sub, body.dark-mode .tab-cat-empty { color: #9aa8a0; }
+body.dark-mode .tab-cat-nav { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.18); color: #a5d6a7; }
+body.dark-mode .tab-cat-nav:hover { background: rgba(255,255,255,0.16); }
