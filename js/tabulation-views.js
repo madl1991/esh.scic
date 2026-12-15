@@ -1,4 +1,149 @@
 
+// ── Incident chart per project (Incident Summary tab): one category at a time, ‹ › to switch ──
+var _tabCatIdx = 0;
+// Per-project counts for Mechanism / Factors / Agent tabs: runs the tab's own compute function on one project at a time,
+// so each number equals that tab's table Total. Items with no cases are left out (26-32 items would mean many empty screens).
+window.tabCatBuild = function (fn, projects, year, firstMonthCol, labelCol) {
+    const per = (projects || []).filter(function (p) { return p && p.vals; })
+        .map(function (p) { return { name: p.name || '', rows: fn([p]).rows }; });
+    let grp = '';
+    const keep = [];
+    fn([]).rows.forEach(function (r, k) {
+        if (firstMonthCol === 2 && r[0]) grp = r[0];
+        const vals = per.map(function (p) { return p.rows[k].slice(firstMonthCol).reduce(function (s, v) { return s + (v || 0); }, 0); });
+        if (vals.some(function (v) { return v > 0; })) keep.push({ label: r[labelCol], group: firstMonthCol === 2 ? grp : '', vals: vals });
+    });
+    return { year: year,
+        cats: keep.map(function (x) { return x.label; }),
+        subs: keep.map(function (x) { return x.group; }),
+        projects: per.map(function (p, pi) { return { name: p.name, vals: keep.map(function (x) { return x.vals[pi]; }) }; }) };
+};
+window.tabCatStep = function (dir) {
+    const cd = window._tabCat;
+    if (!cd || !cd.cats.length) return;
+    _tabCatIdx = (_tabCatIdx + dir + cd.cats.length) % cd.cats.length;
+    window.tabCatDraw();
+};
+window.tabCatCardHtml = function () {
+    if (!document.getElementById('tab-cat-css')) {
+        const st = document.createElement('style');
+        st.id = 'tab-cat-css';
+        st.textContent = [
+            '.tab-cat-card{margin:16px;padding:14px 16px;border:1px solid #c8e6c9;border-radius:10px;background:var(--bg-card,#fff)}',
+            '.tab-cat-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}',
+            '.tab-cat-mid{flex:1;text-align:center}',
+            '.tab-cat-title{font-size:.95rem;font-weight:700;color:#1b5e20}',
+            '.tab-cat-sub{font-size:.75rem;color:#66766a}',
+            '.tab-cat-nav{width:34px;height:34px;flex:0 0 34px;padding:0;border-radius:8px;border:1px solid #c8e6c9;background:#e8f5e9;color:#1b5e20;font-size:1.3rem;line-height:1;cursor:pointer}',
+            '.tab-cat-nav:hover{background:#c5e8c3}',
+            '.tab-cat-wrap{position:relative;width:100%}',
+            '.tab-cat-empty{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .25s;font-size:.85rem;color:#66766a}',
+            '.tab-cat-title,.tab-cat-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+            '.tab-cat-card{overflow-anchor:none}',
+            'body.dark-mode .tab-cat-card{border-color:rgba(255,255,255,.14)}',
+            'body.dark-mode .tab-cat-title{color:#81c784}',
+            'body.dark-mode .tab-cat-sub,body.dark-mode .tab-cat-empty{color:#9aa8a0}',
+            'body.dark-mode .tab-cat-nav{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:#a5d6a7}',
+            'body.dark-mode .tab-cat-nav:hover{background:rgba(255,255,255,.16)}'
+        ].join('');
+        document.head.appendChild(st);
+    }
+    return '<div class="tab-cat-card">' +
+        '<div class="tab-cat-head">' +
+        '<button type="button" class="tab-cat-nav" onclick="tabCatStep(-1)" aria-label="Previous category">&#8249;</button>' +
+        '<div class="tab-cat-mid"><div id="tabCatTitle" class="tab-cat-title"></div><div id="tabCatSub" class="tab-cat-sub"></div></div>' +
+        '<button type="button" class="tab-cat-nav" onclick="tabCatStep(1)" aria-label="Next category">&#8250;</button>' +
+        '</div>' +
+        '<div id="tabCatWrap" class="tab-cat-wrap"><canvas id="tabCatCanvas"></canvas><div id="tabCatEmpty" class="tab-cat-empty"></div></div>' +
+        '</div>';
+};
+window.tabCatDraw = function () {
+    const cd = window._tabCat;
+    const cv = document.getElementById('tabCatCanvas');
+    if (!cd || !cv || typeof Chart === 'undefined') return;
+    if (!cd.cats.length) {
+        if (state.charts && state.charts.tabCat) { state.charts.tabCat.destroy(); state.charts.tabCat = null; }
+        const o = Chart.getChart(cv); if (o) o.destroy();
+        document.getElementById('tabCatTitle').textContent = 'No data';
+        document.getElementById('tabCatSub').textContent = '';
+        document.getElementById('tabCatWrap').style.height = '120px';
+        const em = document.getElementById('tabCatEmpty');
+        em.textContent = 'No incidents recorded for ' + cd.year + '.'; em.style.opacity = '1';
+        return;
+    }
+    if (_tabCatIdx >= cd.cats.length) _tabCatIdx = 0;
+    const i = _tabCatIdx;
+
+    // Fixed row count for ALL categories, so the card never changes height (no page jump)
+    const maxRows = Math.max(3, Math.max.apply(null, cd.cats.map(function (_, k) {
+        return cd.projects.filter(function (p) { return p.vals[k] > 0; }).length;
+    })));
+    const rows = cd.projects.map(function (p) { return { n: p.name, v: p.vals[i] }; })
+        .filter(function (r) { return r.v > 0; })
+        .sort(function (a, b) { return b.v - a.v || String(a.n).localeCompare(String(b.n)); });
+    const total = rows.reduce(function (s, r) { return s + r.v; }, 0);
+    const peak = rows.length ? rows[0].v : 1;
+    const labels = rows.map(function (r) { return r.n; });
+    const data = rows.map(function (r) { return r.v; });
+    while (labels.length < maxRows) { labels.push(''); data.push(null); } // empty rows keep spacing the same
+
+    const _tt = document.getElementById('tabCatTitle');
+    _tt.textContent = cd.cats[i]; _tt.title = cd.cats[i];
+    const _g = cd.subs && cd.subs[i] ? cd.subs[i].charAt(0) + cd.subs[i].slice(1).toLowerCase() + '  ·  ' : '';
+    document.getElementById('tabCatSub').textContent = _g + 'Total: ' + total + '  ·  ' + (i + 1) + ' of ' + cd.cats.length;
+    const empty = document.getElementById('tabCatEmpty');
+    empty.textContent = 'No ' + cd.cats[i] + ' recorded for ' + cd.year + '.';
+    empty.style.opacity = rows.length ? '0' : '1';
+    document.getElementById('tabCatWrap').style.height = (maxRows * 38 + 20) + 'px';
+
+    const dark = document.body.classList.contains('dark-mode');
+    state.charts = state.charts || {};
+    let ch = state.charts.tabCat;
+    if (ch && ch.canvas !== cv) { ch.destroy(); ch = state.charts.tabCat = null; }
+    if (ch) {
+        // Same chart, new data: bars slide smoothly, nothing is rebuilt
+        ch.data.labels = labels;
+        ch.data.datasets[0].data = data;
+        ch.options.scales.x.max = peak * 1.12;
+        ch.update();
+        return;
+    }
+    const old = Chart.getChart(cv); if (old) old.destroy();
+    const txt = dark ? '#cfd8d1' : '#37474f';
+    const valLabels = {
+        id: 'tabCatValues',
+        afterDatasetsDraw: function (chart) {
+            const c = chart.ctx, ds = chart.data.datasets[0].data;
+            chart.getDatasetMeta(0).data.forEach(function (bar, k) {
+                if (ds[k] === null || ds[k] === undefined) return;
+                c.save(); c.fillStyle = txt; c.font = '700 12px Inter, sans-serif';
+                c.textAlign = 'left'; c.textBaseline = 'middle';
+                c.fillText(String(ds[k]), bar.x + 6, bar.y);
+                c.restore();
+            });
+        }
+    };
+    state.charts.tabCat = new Chart(cv, {
+        type: 'bar',
+        data: { labels: labels,
+            datasets: [{ data: data, backgroundColor: dark ? '#4EAE5E' : '#2e7d32', borderWidth: 0, borderRadius: 4, barThickness: 22 }] },
+        options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            animation: { duration: 450, easing: 'easeInOutCubic' },
+            layout: { padding: { right: 28 } },
+            plugins: { legend: { display: false },
+                tooltip: { filter: function (it) { return it.raw !== null && it.raw !== undefined; },
+                    callbacks: { label: function (it) { return ' ' + it.raw; } } } },
+            scales: {
+                x: { display: false, min: 0, max: peak * 1.12 },
+                y: { grid: { display: false }, border: { display: false }, ticks: { color: txt, font: { size: 11 },
+                    callback: function (v) { const s = String(this.getLabelForValue(v)); return s.length > 40 ? s.slice(0, 39) + '…' : s; } } }
+            }
+        },
+        plugins: [valLabels]
+    });
+};
+
 function renderTabulation() {
     const container = document.getElementById('tabulation-view');
     if (!container) return;
@@ -381,6 +526,28 @@ function renderTabulation() {
             };
         });
 
+        // ── Per-project counts for the category chart (same source and rounding as the Summary table's Total column) ──
+        const _catDefs = [
+            { label: 'Fatality',                 key: 'medical_Fatality' },
+            { label: 'LTA',                      key: 'medical_LTA' },
+            { label: 'Medical Treatment',        key: 'medical_Medical Treatment' },
+            { label: 'First Aid',                key: 'medical_First Aid' },
+            { label: 'High-Potential Incident',  key: 'medical_High-Potential incident' },
+            { label: 'Dangerous Occurrences',    key: 'medical_Dangerous Occurrences' },
+            { label: 'Near Miss',                key: 'medical_No. of Identified Near-Miss' }
+        ];
+        const _catChart = {
+            year: year,
+            cats: _catDefs.map(function (c) { return c.label; }),
+            projects: projects.filter(function (p) { return p && p.vals; }).map(function (p) {
+                return { name: p.name || '', vals: _catDefs.map(function (c) {
+                    let t = 0;
+                    for (let i = 1; i <= 12; i++) t += Math.round(parseFloat(p.vals[c.key]?.[i]) || 0);
+                    return t;
+                }) };
+            })
+        };
+
         // totalRow layout (after slice(1) consumed by renderer):
         // [0]=prev, [1..12]=Jan-Dec months, [13]=Total, [14]=Accumulated
         // We build it as a 16-element array (index 0 unused) matching summaryRow layout,
@@ -414,6 +581,10 @@ function renderTabulation() {
             factors:   computeFactorsFromLta(projects),
             agent:     computeAgentOfInjuryFromLta(projects),
             yearlyTotal: yearlyTotal,
+            catChart: _catChart,
+            mechChart:   window.tabCatBuild(computeMechanismFromLta, projects, year, 1, 0),
+            factorChart: window.tabCatBuild(computeFactorsFromLta, projects, year, 2, 1),
+            agentChart:  window.tabCatBuild(computeAgentOfInjuryFromLta, projects, year, 1, 0),
             isAutoComputed: true,
         };
     } else {
@@ -434,19 +605,24 @@ function renderTabulation() {
     ];
     if (!tabDefs.find(t => t.key === _tabulationTab)) _tabulationTab = 'summary';
     const curTab = _tabulationTab;
+    const _curChart = curTab === 'summary' ? d.catChart : curTab === 'mechanism' ? d.mechChart
+        : curTab === 'factors' ? d.factorChart : curTab === 'agent' ? d.agentChart : null;
+    window._tabCat = _curChart || null;
+    if (window._tabCatTab !== curTab) { _tabCatIdx = 0; window._tabCatTab = curTab; } // each tab starts at its first item
 
     let tabStrip = window.tabStrip(tabDefs, curTab, 'tabulationSetTab');
 
     let tabContent = '';
     if (curTab === 'summary') {
         tabContent = `
+            ${_curChart ? window.tabCatCardHtml() : ''}
             <div style="overflow-x:auto;">${renderSummaryTable(year, d.summary)}</div>`;
     } else if (curTab === 'mechanism' && d.mechanism) {
-        tabContent = `<div style="overflow-x:auto;">${renderMechanismTable(d.mechanism, year)}</div>`;
+        tabContent = `${_curChart ? window.tabCatCardHtml() : ''}<div style="overflow-x:auto;">${renderMechanismTable(d.mechanism, year)}</div>`;
     } else if (curTab === 'factors' && d.factors) {
-        tabContent = `<div style="overflow-x:auto;">${renderFactorsTable(d.factors, year)}</div>`;
+        tabContent = `${_curChart ? window.tabCatCardHtml() : ''}<div style="overflow-x:auto;">${renderFactorsTable(d.factors, year)}</div>`;
     } else if (curTab === 'agent' && d.agent) {
-        tabContent = `<div style="overflow-x:auto;">${renderAgentTable(d.agent, year)}</div>`;
+        tabContent = `${_curChart ? window.tabCatCardHtml() : ''}<div style="overflow-x:auto;">${renderAgentTable(d.agent, year)}</div>`;
     }
 
     let html = `
@@ -475,6 +651,7 @@ function renderTabulation() {
     </div>`;
 
     container.innerHTML = html;
+    if (_curChart) window.tabCatDraw();
 }
 
         function renderOshNovTab() {
