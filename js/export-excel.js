@@ -1589,9 +1589,17 @@ async function exportCurrentTabToExcel() {
             if (age < 18) return 'Below 18'; if (age <= 24) return '18-24'; if (age <= 34) return '25-34';
             if (age <= 44) return '35-44';   if (age <= 54) return '45-54'; return '55 and above';
         }
+        function _ipName(s) {
+            return String(s || '').replace(/[\s\/|,]+$/, '').replace(/\s+/g, ' ').trim().toLowerCase()
+                .replace(/(^|[\s\-.(])(\p{L})/gu, function(m, a, b){ return a + b.toUpperCase(); })
+                .replace(/\b(Ii|Iii|Iv)\b/g, function(w){ return w.toUpperCase(); });
+        }
         function _ipPos(s) {
             let t = String(s || '').replace(/\s+/g, ' ').trim();
             if (/^(n\/?a|none)$/i.test(t)) t = '';
+            // Known misspellings / variants -> one group. Add new ones here.
+            t = t.replace(/\bcapenter\b/gi, 'Carpenter').replace(/\bdump\s*truck\b/gi, 'Dump Truck').replace(/\bworler\b/gi, 'Worker');
+            if (/^(carpenter|mason|carpenter mason|mason carpenter)$/i.test(t)) t = 'Carpenter/Mason';
             // "Mason / carpenter" and "Carpenter/Mason" -> one label: trim each part, sort parts, Title Case
             if (t.indexOf('/') >= 0) t = t.split('/').map(function(x){ return x.trim().toLowerCase(); }).filter(Boolean).sort().join('/');
             // Title Case each word; short all-caps words (TMX, LHD) stay as acronyms
@@ -1610,11 +1618,11 @@ async function exportCurrentTabToExcel() {
                     if (!pn || /^(n\/?a|none|all employees?)$/i.test(pn)) return;
                     // Age: separate Age field first; old entries still have the age at the end of the name
                     const _sp = window._ltaSplitNameAge ? window._ltaSplitNameAge(pp.injuredPersonName, pp.injuredPersonAge) : { name: pp.injuredPersonName || '', age: '' };
-                    const age = _sp.age ? parseInt(_sp.age) : _ipAge(pp.injuredPersonName);
-                    const tbu = !!pp.injuredPersonAgeTBU && age === null;
+                    const age = (_sp.age ? parseInt(_sp.age) : _ipAge(pp.injuredPersonName)) || null;
+                    const tbu = age === null; // no age input
                     ipRows.push({ proj: proj.name || '', region: proj.region || '', aiir: e.aiirNo || '', date: e.dateOfAccident || e.dateReported || '',
-                        cls: pp.incidentClassification || e.incidentClassification || '', name: _sp.name || '',
-                        age: age, tbu: tbu, brk: tbu ? 'To be updated' : _ipBracket(age), pos: _ipPos(pp.occupation), dateSrc: e.dateOfAccident ? '' : (e.dateReported ? ' (reported)' : ''),
+                        cls: pp.incidentClassification || e.incidentClassification || '', name: _ipName(_sp.name),
+                        age: age, tbu: tbu, brk: tbu ? 'To be updated' : _ipBracket(age), pos: _ipPos(pp.occupation),
                         nat: _ipList(pp.natureOfInjury, pp.natureOfInjuryOther), mech: _ipList(pp.causeOfInjury, pp.causeOfInjuryOther),
                         agent: _ipList(pp.agentOfInjury, pp.agentOfInjuryOther), facs: facs });
                 });
@@ -1628,7 +1636,7 @@ async function exportCurrentTabToExcel() {
         const ipHdr = ipWs.addRow(['#','PROJECT','REGION','AIIR NO.','DATE OF ACCIDENT','CLASSIFICATION','INJURED PERSON','AGE','AGE BRACKET','POSITION','NATURE OF INJURY','MECHANISM','AGENT OF INJURY','CONTRIBUTING FACTORS']);
         ipHdr.height = 22; ipHdr.eachCell(_xHdr);
         ipRows.forEach(function(r, i) {
-            const dr = ipWs.addRow([i + 1, r.proj, r.region, r.aiir, r.date ? r.date + r.dateSrc : 'Not stated', r.cls, r.name, r.age === null ? (r.tbu ? 'To be updated' : '') : r.age, r.brk, r.pos,
+            const dr = ipWs.addRow([i + 1, r.proj, r.region, r.aiir, r.date || 'Not stated', r.cls, r.name, r.age === null ? (r.tbu ? 'To be updated' : '') : r.age, r.brk, r.pos,
                 r.nat.join(', '), r.mech.join(', '), r.agent.join(', '), r.facs.join(', ')]);
             dr.height = 16;
             for (let ci = 1; ci <= ipCols; ci++) _xData(dr.getCell(ci), [1,5,8].indexOf(ci) >= 0 ? 'center' : 'left');
