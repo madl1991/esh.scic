@@ -1599,6 +1599,8 @@ async function exportCurrentTabToExcel() {
             if (/^(n\/?a|none)$/i.test(t)) t = '';
             // Known misspellings / variants -> one group. Add new ones here.
             t = t.replace(/\bcapenter\b/gi, 'Carpenter').replace(/\bdump\s*truck\b/gi, 'Dump Truck').replace(/\bworler\b/gi, 'Worker');
+            // "Steel MAN" / "Tire man" -> "Steelman" / "Tireman" (any word + man/men)
+            t = t.replace(/\b([A-Za-z]{2,})\s+(man|men)\b/gi, '$1$2');
             if (/^(carpenter|mason|carpenter mason|mason carpenter)$/i.test(t)) t = 'Carpenter/Mason';
             // "Mason / carpenter" and "Carpenter/Mason" -> one label: trim each part, sort parts, Title Case
             if (t.indexOf('/') >= 0) t = t.split('/').map(function(x){ return x.trim().toLowerCase(); }).filter(Boolean).sort().join('/');
