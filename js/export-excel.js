@@ -1,3 +1,169 @@
+// ── Charts for the Excel export ──────────────────────────────────────────────
+// ExcelJS cannot make native Excel charts, so each chart is drawn with Chart.js on an off-screen canvas and placed as a picture.
+// Same data and look as the chart in the Incident / Accident Tabulation tab (cd = result of tabCatBuild / tabCatBuildSummary).
+function _xChartPng(cd, i) {
+    const rows = cd.projects.map(function (p) { return { n: p.name, v: p.vals[i] }; })
+        .filter(function (r) { return r.v > 0; })
+        .sort(function (a, b) { return b.v - a.v || String(a.n).localeCompare(String(b.n)); });
+    if (!rows.length) return null; // no cases: the table already shows the zero
+    const total = rows.reduce(function (s, r) { return s + r.v; }, 0);
+    const K = 2, W = 560; // drawn at 2x so it stays sharp, placed at W px wide
+    const H = Math.ceil((Math.max(rows.length, 3) * 30 + 84) / 20) * 20; // whole number of default rows
+    const cv = document.createElement('canvas');
+    cv.width = W * K; cv.height = H * K;
+    const FAM = 'Arial, Helvetica, sans-serif';
+    const peak = rows[0].v;
+    // Same project-name column width in every chart (widest name across all categories)
+    const mc = cv.getContext('2d');
+    mc.font = (11 * K) + 'px ' + FAM;
+    let mw = 0;
+    cd.projects.forEach(function (p) { mw = Math.max(mw, mc.measureText(p.name).width); });
+    const labelW = Math.min(Math.ceil(mw) + 16 * K, 280 * K);
+    const fitLabel = function (t) {
+        t = String(t);
+        if (mc.measureText(t).width <= labelW - 16 * K) return t;
+        while (t.length > 1 && mc.measureText(t + '…').width > labelW - 16 * K) t = t.slice(0, -1);
+        return t + '…';
+    };
+    const grp = cd.subs && cd.subs[i] ? cd.subs[i].charAt(0) + cd.subs[i].slice(1).toLowerCase() + '  ·  ' : '';
+    const ch = new Chart(cv, {
+        type: 'bar',
+        data: { labels: rows.map(function (r) { return r.n; }),
+            datasets: [{ data: rows.map(function (r) { return r.v; }), backgroundColor: '#2e7d32', borderWidth: 0, borderRadius: 6, barThickness: 20 * K }] },
+        options: {
+            indexAxis: 'y', responsive: false, animation: false, devicePixelRatio: 1, events: [],
+            layout: { padding: { left: 8 * K, right: 36 * K, top: 4 * K, bottom: 8 * K } },
+            plugins: {
+                legend: { display: false }, tooltip: { enabled: false },
+                title: { display: true, text: cd.cats[i], color: '#1b5e20', font: { size: 15 * K, weight: 'bold', family: FAM }, padding: { top: 6 * K, bottom: 2 * K } },
+                subtitle: { display: true, text: grp + 'Total: ' + total, color: '#66766a', font: { size: 11 * K, family: FAM }, padding: { bottom: 8 * K } }
+            },
+            scales: {
+                x: { display: false, min: 0, max: peak * 1.12 },
+                y: { grid: { display: false }, border: { display: false },
+                    afterFit: function (sc) { sc.width = labelW; },
+                    ticks: { color: '#37474f', font: { size: 11 * K, family: FAM }, callback: function (v) { return fitLabel(this.getLabelForValue(v)); } } }
+            }
+        },
+        plugins: [{
+            id: 'xBg',
+            beforeDraw: function (c) { c.ctx.save(); c.ctx.fillStyle = '#ffffff'; c.ctx.fillRect(0, 0, c.width, c.height); c.ctx.restore(); }
+        }, {
+            id: 'xVal',
+            afterDatasetsDraw: function (c) {
+                const x = c.ctx, ds = c.data.datasets[0].data;
+                c.getDatasetMeta(0).data.forEach(function (bar, k) {
+                    x.save(); x.fillStyle = '#37474f'; x.font = 'bold ' + (12 * K) + 'px ' + FAM;
+                    x.textAlign = 'left'; x.textBaseline = 'middle';
+                    x.fillText(String(ds[k]), bar.x + 6 * K, bar.y);
+                    x.restore();
+                });
+            }
+        }]
+    });
+    const url = cv.toDataURL('image/png');
+    ch.destroy();
+    return { url: url, w: W, h: H };
+}
+// Puts the charts under the table, two per row. If anything fails the sheet is still exported without charts.
+function _xAddCharts(wb, ws, cd) {
+    try {
+        if (typeof Chart === 'undefined' || !cd || !cd.cats || !cd.cats.length) return;
+        const W = 560, ROW = 20; // 20 px = default row height
+        const colPx = function (n) { return Math.round((ws.getColumn(n).width || 8.43) * 7 + 5); };
+        let rightCol = 0, acc = 0;
+        while (acc < W + 20) { rightCol++; acc += colPx(rightCol); } // first column that starts after the left chart
+        const imgs = [];
+        cd.cats.forEach(function (_, i) { const g = _xChartPng(cd, i); if (g) imgs.push(g); });
+        let row = ws.rowCount + 1; // 0-based: leaves one blank row under the table
+        for (let k = 0; k < imgs.length; k += 2) {
+            const pair = imgs.slice(k, k + 2);
+            pair.forEach(function (g, j) {
+                const id = wb.addImage({ base64: g.url, extension: 'png' });
+                ws.addImage(id, { tl: { col: j ? rightCol : 0, row: row }, ext: { width: g.w, height: g.h } });
+            });
+            row += Math.max.apply(null, pair.map(function (g) { return g.h; })) / ROW + 1;
+        }
+    } catch (err) { console.warn('Excel charts skipped:', err); }
+}
+
+
+// One stacked bar chart for the count sheets (Age Bracket, Position, Nature of Injury): one bar per value, split by classification.
+// labels = row names (already in table order), series = [{ name, color, data: [one number per label] }]
+function _xStackPng(title, labels, series, total) {
+    const K = 2, W = 760, FAM = 'Arial, Helvetica, sans-serif';
+    const H = Math.ceil((Math.max(labels.length, 3) * 28 + 120) / 20) * 20;
+    const cv = document.createElement('canvas');
+    cv.width = W * K; cv.height = H * K;
+    const mc = cv.getContext('2d');
+    mc.font = (11 * K) + 'px ' + FAM;
+    let mw = 0;
+    labels.forEach(function (l) { mw = Math.max(mw, mc.measureText(l).width); });
+    const labelW = Math.min(Math.ceil(mw) + 16 * K, 280 * K);
+    const fit = function (t) {
+        t = String(t);
+        if (mc.measureText(t).width <= labelW - 16 * K) return t;
+        while (t.length > 1 && mc.measureText(t + '…').width > labelW - 16 * K) t = t.slice(0, -1);
+        return t + '…';
+    };
+    const sums = labels.map(function (_, i) { return series.reduce(function (s, d) { return s + (d.data[i] || 0); }, 0); });
+    const peak = Math.max.apply(null, sums.concat([1]));
+    const ch = new Chart(cv, {
+        type: 'bar',
+        data: { labels: labels, datasets: series.map(function (d) {
+            return { label: d.name, data: d.data, backgroundColor: d.color, borderWidth: 0, barThickness: 18 * K };
+        }) },
+        options: {
+            indexAxis: 'y', responsive: false, animation: false, devicePixelRatio: 1, events: [],
+            layout: { padding: { left: 8 * K, right: 40 * K, top: 4 * K, bottom: 8 * K } },
+            plugins: {
+                tooltip: { enabled: false },
+                legend: { position: 'top', labels: { color: '#37474f', boxWidth: 12 * K, boxHeight: 12 * K, font: { size: 10.5 * K, family: FAM } } },
+                title: { display: true, text: title, color: '#1b5e20', font: { size: 15 * K, weight: 'bold', family: FAM }, padding: { top: 6 * K, bottom: 2 * K } },
+                subtitle: { display: true, text: 'Total: ' + total, color: '#66766a', font: { size: 11 * K, family: FAM }, padding: { bottom: 6 * K } }
+            },
+            scales: {
+                x: { display: false, stacked: true, min: 0, max: peak * 1.1 },
+                y: { stacked: true, grid: { display: false }, border: { display: false },
+                    afterFit: function (sc) { sc.width = labelW; },
+                    ticks: { color: '#37474f', font: { size: 11 * K, family: FAM }, callback: function (v) { return fit(this.getLabelForValue(v)); } } }
+            }
+        },
+        plugins: [{
+            id: 'xBg',
+            beforeDraw: function (c) { c.ctx.save(); c.ctx.fillStyle = '#ffffff'; c.ctx.fillRect(0, 0, c.width, c.height); c.ctx.restore(); }
+        }, {
+            id: 'xNums',
+            afterDatasetsDraw: function (c) {
+                const x = c.ctx;
+                x.save(); x.textBaseline = 'middle';
+                c.data.datasets.forEach(function (ds, di) {
+                    c.getDatasetMeta(di).data.forEach(function (bar, i) {
+                        const v = ds.data[i];
+                        if (!v || Math.abs(bar.x - bar.base) < 16 * K) return; // segment too short for its number
+                        x.fillStyle = '#ffffff'; x.font = 'bold ' + (10.5 * K) + 'px ' + FAM; x.textAlign = 'center';
+                        x.fillText(String(v), (bar.x + bar.base) / 2, bar.y);
+                    });
+                });
+                x.fillStyle = '#37474f'; x.font = 'bold ' + (12 * K) + 'px ' + FAM; x.textAlign = 'left';
+                const m0 = c.getDatasetMeta(0);
+                sums.forEach(function (t, i) { x.fillText(String(t), c.scales.x.getPixelForValue(t) + 6 * K, m0.data[i].y); });
+                x.restore();
+            }
+        }]
+    });
+    const url = cv.toDataURL('image/png');
+    ch.destroy();
+    return { url: url, w: W, h: H };
+}
+function _xAddStackChart(wb, ws, title, labels, series, total) {
+    try {
+        if (typeof Chart === 'undefined' || !labels.length) return;
+        const g = _xStackPng(title, labels, series, total);
+        const id = wb.addImage({ base64: g.url, extension: 'png' });
+        ws.addImage(id, { tl: { col: 0, row: ws.rowCount + 1 }, ext: { width: g.w, height: g.h } });
+    } catch (err) { console.warn('Excel chart skipped:', err); }
+}
 
 async function exportCurrentTabToExcel() {
     const tab = state.currentTab;
@@ -1432,6 +1598,7 @@ async function exportCurrentTabToExcel() {
         for (let ci=3;ci<=14;ci++) ws.getColumn(ci).width=8;
         ws.getColumn(15).width=14; ws.getColumn(16).width=18;
         ws.views=[{state:'frozen',ySplit:2,activeCell:'A3'}];
+        if (typeof window.tabCatBuildSummary === 'function') _xAddCharts(wb, ws, window.tabCatBuildSummary(projs, year));
 
         // ── Sheet 2: Incident Mechanism ──────────────────────────────────────
         const mechData = computeMechanismFromLta(projs);
@@ -1473,6 +1640,7 @@ async function exportCurrentTabToExcel() {
         mechWs.getColumn(1).width = 36;
         for (let ci = 2; ci <= mechCols; ci++) mechWs.getColumn(ci).width = ci === mechCols ? 10 : 8;
         mechWs.views = [{ state: 'frozen', ySplit: 2, activeCell: 'A3' }];
+        if (typeof window.tabCatBuild === 'function') _xAddCharts(wb, mechWs, window.tabCatBuild(computeMechanismFromLta, projs, year, 1, 0));
 
         // ── Sheet 3: Contributing Factors ────────────────────────────────────
         const factData  = computeFactorsFromLta(projs);
@@ -1527,6 +1695,7 @@ async function exportCurrentTabToExcel() {
         factWs.getColumn(2).width = 36;
         for (let ci = 3; ci <= factCols; ci++) factWs.getColumn(ci).width = ci === factCols ? 10 : 8;
         factWs.views = [{ state: 'frozen', ySplit: 2, activeCell: 'A3' }];
+        if (typeof window.tabCatBuild === 'function') _xAddCharts(wb, factWs, window.tabCatBuild(computeFactorsFromLta, projs, year, 2, 1));
 
         // ── Sheet 4: Agent of Injury ─────────────────────────────────────────
         const agData  = computeAgentOfInjuryFromLta(projs);
@@ -1566,6 +1735,7 @@ async function exportCurrentTabToExcel() {
         agWs.getColumn(1).width = 52;
         for (let ci = 2; ci <= agCols; ci++) agWs.getColumn(ci).width = ci === agCols ? 10 : 8;
         agWs.views = [{ state: 'frozen', ySplit: 2, activeCell: 'A3' }];
+        if (typeof window.tabCatBuild === 'function') _xAddCharts(wb, agWs, window.tabCatBuild(computeAgentOfInjuryFromLta, projs, year, 1, 0));
 
         // ── Sheets 5-8: Injured persons, Age Bracket, Position, Nature of Injury ──
         // One row per injured person (ltaEntryPersons). Rows with no actual person (blank, N/A, None, All Employee) are skipped.
@@ -1688,6 +1858,12 @@ async function exportCurrentTabToExcel() {
             });
             ws.getColumn(1).width = 36; for (let ci = 2; ci <= cols; ci++) ws.getColumn(ci).width = 13;
             ws.views = [{ state: 'frozen', ySplit: 2, activeCell: 'A3' }];
+            // Chart under the table: one bar per row, split by classification (colors per classification, series with no cases are left out)
+            const _clsName  = ['Fatality', 'LTA', 'Medical Treatment', 'First Aid', 'High-Potential', 'Dangerous Occ.', 'Near Miss', 'Others'];
+            const _clsColor = ['#b71c1c', '#d84315', '#ef8f00', '#2e7d32', '#6a1b9a', '#ad1457', '#1565c0', '#878787'];
+            const _series = _clsName.map(function (n, j) { return { name: n, color: _clsColor[j], data: keys.map(function (k) { return cnt[k][j]; }) }; })
+                .filter(function (d) { return d.data.some(function (v) { return v > 0; }); });
+            _xAddStackChart(wb, ws, title, keys, _series, grand.reduce(function (s, v) { return s + v; }, 0));
         }
         _ipCountSheet('Age Bracket', 'AGE BRACKET OF INJURED PERSONS', 'AGE BRACKET', function(r){ return [r.brk]; }, ipBrk);
         _ipCountSheet('Position', 'POSITION OF INJURED PERSONS', 'POSITION', function(r){ return r.pos === 'Not stated' ? [] : [r.pos]; });

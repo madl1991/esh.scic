@@ -1,3 +1,39 @@
+// ── Position dropdown (Incident Registry) ───────────────────────────────────
+// To add a position to the list, add one line here. Anything not in the list is typed under "Others".
+window.LTA_POSITIONS = [
+    'Admin Officer', 'Auto Electrician', 'Carpenter/Mason', 'Driver', 'Dump Truck Driver', 'Electrical Supervisor',
+    'Helper', 'Helper/Spotter', 'Jumbo Drill Operator/Under Ground Driver', 'Leadman', 'LHD Operator', 'Mechanic',
+    'Nozzleman', 'Rigger', 'Safety Officer', 'Scaffolder', 'Steelman', 'Survey Aide', 'Tireman', 'TMX Driver',
+    'Tunnel Helper', 'Tunnel Operator', 'Tunnel Welder', 'Tunnel Worker', 'Welder'
+];
+window._ltaPosKey = function (s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); };
+// Finds the list item for a saved position (ignores case, spaces and "/": "Steel MAN" = Steelman). '' = not in the list.
+window._ltaPosMatch = function (v) {
+    const k = window._ltaPosKey(v);
+    if (!k) return '';
+    const alias = { CAPENTERMASON: 'Carpenter/Mason', CARPENTER: 'Carpenter/Mason', MASON: 'Carpenter/Mason', MASONCARPENTER: 'Carpenter/Mason', TUNNELWORLER: 'Tunnel Worker' };
+    if (alias[k]) return alias[k];
+    return window.LTA_POSITIONS.find(function (p) { return window._ltaPosKey(p) === k; }) || '';
+};
+// Dropdown + a text box that only shows for "Others". The text box keeps the original field attribute (name / data-pf),
+// so saving and the N/A handling keep working as before.
+window._ltaPosField = function (attr, raw, dis) {
+    const e = function (v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); };
+    const txt = String(raw || '').trim();
+    const m = window._ltaPosMatch(txt);
+    const other = !!txt && !m;
+    const opts = window.LTA_POSITIONS.map(function (p) { return '<option value="' + e(p) + '"' + (p === m ? ' selected' : '') + '>' + e(p) + '</option>'; }).join('');
+    return '<select class="lta-pos-sel" ' + (dis || '') + ' onchange="window._ltaPosChange(this)"><option value="">- Select -</option>' + opts +
+        '<option value="__OTHER__"' + (other ? ' selected' : '') + '>Others</option></select>' +
+        '<input type="text" ' + attr + ' value="' + e((m || txt).toUpperCase()) + '" ' + (dis || '') + ' placeholder="Type position" style="margin-top:6px;' + (other ? '' : 'display:none;') + '">';
+};
+window._ltaPosChange = function (sel) {
+    const inp = sel.parentNode.querySelector('input[type="text"]');
+    if (!inp) return;
+    if (sel.value === '__OTHER__') { inp.style.display = ''; inp.value = ''; inp.focus(); }
+    else { inp.style.display = 'none'; inp.value = sel.value.toUpperCase(); }
+};
+
 
         function parseAiirDocument(html, plainText) {
             let T, caRows = [], fuCols = [{}, {}, {}], fuMeta = { reason: '', car: '' };
@@ -828,7 +864,7 @@
                         </div>
                         <div class="lta-field">
                             <label>Occupation</label>
-                            <input type="text" name="ltamod-occupation" value="${(!canEdit && _ipNA) ? '' : String(e.occupation||'').toUpperCase()}" ${dis} placeholder="e.g. Mason/Carpenter">
+                            ${window._ltaPosField('name="ltamod-occupation"', (!canEdit && _ipNA) ? '' : e.occupation, dis)}
                         </div>
                         </div>
                         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;">
@@ -1332,7 +1368,7 @@
                         </label>`;
                         })()}</div>
                     <div class="lta-field"><label>Occupation</label>
-                        <input type="text" data-pf="occupation" value="${esc(String(x.occupation||'').toUpperCase())}" ${dis} placeholder="e.g. Mason/Carpenter"></div>
+                        ${window._ltaPosField('data-pf="occupation"', x.occupation, dis)}</div>
                     <div class="lta-field"><label>Incident Classification</label>
                         <select data-pf="incidentClassification" ${dis} onchange="window._ltaPersonsRefreshAll()">
                             <option value="">- Select -</option>
@@ -1547,6 +1583,12 @@
                 if (on && clear) occ.value = '';
                 occ.placeholder = on ? 'N/A — Not Applicable' : 'e.g. Mason/Carpenter';
                 occ.style.background = grey; occ.style.color = on ? '#999' : ''; occ.style.fontStyle = on ? 'italic' : '';
+                const occSel = occ.parentNode.querySelector('.lta-pos-sel');
+                if (occSel) {
+                    occSel.disabled = on;
+                    if (on && clear) { occSel.value = ''; occ.style.display = 'none'; }
+                    occSel.style.background = grey; occSel.style.color = on ? '#999' : ''; occSel.style.fontStyle = on ? 'italic' : '';
+                }
             }
             ['ni', 'bp', 'ci', 'ag'].forEach(k => {
                 const dd = document.getElementById(`ltamod-${k}-dd-${pId}`);
