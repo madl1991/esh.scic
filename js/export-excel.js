@@ -165,6 +165,257 @@ function _xAddStackChart(wb, ws, title, labels, series, total) {
     } catch (err) { console.warn('Excel chart skipped:', err); }
 }
 
+// Statistics Rate: three small line charts (LTIR, TRIR, Severity Rate) = cumulative rate per month, with the target line.
+// items = [{ label, desc, color, target (or null), months: ['Jan',...], data: [number|null,...], latestText }]
+function _xLinePng(it, sub) {
+    const K = 2, W = 420, H = 260, FAM = 'Arial, Helvetica, sans-serif';
+    const cv = document.createElement('canvas');
+    cv.width = W * K; cv.height = H * K;
+    const ds = [{ label: it.label, data: it.data, borderColor: it.color, backgroundColor: it.color, borderWidth: 3 * K, tension: 0.3,
+        pointRadius: 4 * K, pointBackgroundColor: it.color, spanGaps: false, fill: false }];
+    if (it.target !== null && it.target !== undefined) {
+        ds.push({ label: 'Target ' + it.target.toFixed(2), data: it.months.map(function () { return it.target; }), borderColor: '#78909c',
+            borderDash: [6 * K, 5 * K], borderWidth: 1.5 * K, pointRadius: 0, fill: false });
+    }
+    const vals = it.data.filter(function (v) { return v !== null; });
+    const top = Math.max.apply(null, vals.concat([it.target || 0, 0.01]));
+    const ch = new Chart(cv, {
+        type: 'line',
+        data: { labels: it.months, datasets: ds },
+        options: {
+            responsive: false, animation: false, devicePixelRatio: 1, events: [],
+            layout: { padding: { left: 6 * K, right: 14 * K, top: 4 * K, bottom: 6 * K } },
+            plugins: {
+                tooltip: { enabled: false },
+                legend: { display: ds.length > 1, position: 'bottom', labels: { color: '#37474f', boxWidth: 14 * K, boxHeight: 2 * K, font: { size: 10 * K, family: FAM } } },
+                title: { display: true, text: it.label + '  ·  ' + it.desc, color: it.color, font: { size: 13 * K, weight: 'bold', family: FAM }, padding: { top: 6 * K, bottom: 2 * K } },
+                subtitle: { display: true, text: sub, color: '#66766a', font: { size: 10.5 * K, family: FAM }, padding: { bottom: 6 * K } }
+            },
+            scales: {
+                x: { grid: { display: false }, border: { display: false }, ticks: { color: '#37474f', font: { size: 10 * K, family: FAM } } },
+                y: { beginAtZero: true, max: top * 1.25, border: { display: false }, grid: { color: 'rgba(0,0,0,0.08)' },
+                    ticks: { color: '#37474f', maxTicksLimit: 5, font: { size: 10 * K, family: FAM } } }
+            }
+        },
+        plugins: [{
+            id: 'xBg',
+            beforeDraw: function (c) { c.ctx.save(); c.ctx.fillStyle = '#ffffff'; c.ctx.fillRect(0, 0, c.width, c.height); c.ctx.restore(); }
+        }, {
+            id: 'xPts',
+            afterDatasetsDraw: function (c) {
+                const x = c.ctx; x.save(); x.fillStyle = it.color; x.font = 'bold ' + (10 * K) + 'px ' + FAM; x.textAlign = 'center'; x.textBaseline = 'bottom';
+                c.getDatasetMeta(0).data.forEach(function (pt, i) { const v = it.data[i]; if (v !== null && v !== undefined) x.fillText(String(v), pt.x, pt.y - 7 * K); });
+                x.restore();
+            }
+        }]
+    });
+    const url = cv.toDataURL('image/png');
+    ch.destroy();
+    return { url: url, w: W, h: H };
+}
+// Puts the charts side by side under the table, starting at column index startCol (0-based).
+function _xAddRateCharts(wb, ws, items, startCol, sub) {
+    try {
+        if (typeof Chart === 'undefined') return;
+        const colPx = function (n) { return Math.round((ws.getColumn(n).width || 8.43) * 7 + 5); };
+        const row = ws.rowCount + 1; // 0-based: one blank row under the table
+        let x = 0, col = startCol;
+        items.forEach(function (it) {
+            if (!it.data.some(function (v) { return v !== null; })) return; // nothing to draw
+            const g = _xLinePng(it, sub);
+            const id = wb.addImage({ base64: g.url, extension: 'png' });
+            ws.addImage(id, { tl: { col: col, row: row }, ext: { width: g.w, height: g.h } });
+            // next chart starts at the first column that begins after this one (+ a small gap)
+            const end = x + g.w + 20; let acc = 0, c = startCol;
+            while (acc < end) { c++; acc += colPx(c); }
+            x = acc; col = c;
+        });
+    } catch (err) { console.warn('Excel rate charts skipped:', err); }
+}
+
+// ── Charts for the Overall Summary export ─────────────────────────────────────
+function _xSafe(fn) { try { if (typeof Chart !== 'undefined') fn(); } catch (err) { console.warn('Excel chart skipped:', err); } }
+function _xCompColor(v) { return v >= 90 ? '#2e7d32' : v >= 75 ? '#f9a825' : '#c62828'; } // same 90 / 75 limits as the compliance colors in the sheets
+// Puts images side by side under the table, starting at column index startCol (0-based).
+function _xPlaceRow(wb, ws, pngs, startCol, extraRows) {
+    const colPx = function (n) { return Math.round((ws.getColumn(n).width || 8.43) * 7 + 5); };
+    const row = ws.rowCount + 1 + (extraRows || 0); // 0-based: one blank row under the table
+    let x = 0, col = startCol, tall = 0;
+    pngs.forEach(function (g) {
+        if (!g) return;
+        tall = Math.max(tall, g.h / 20 + 1);
+        const id = wb.addImage({ base64: g.url, extension: 'png' });
+        ws.addImage(id, { tl: { col: col, row: row }, ext: { width: g.w, height: g.h } });
+        const end = x + g.w + 20; let acc = 0, c = startCol;
+        while (acc < end) { c++; acc += colPx(c); }
+        x = acc; col = c;
+    });
+    return tall; // rows used, so the next line of charts can start under this one (extraRows)
+}
+function _xCompact(v) {
+    const a = Math.abs(v);
+    if (a >= 1e6) return (v / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M';
+    if (a >= 1e4) return Math.round(v / 1e3) + 'K';
+    if (a >= 1e3) return (v / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
+    return String(Math.round(v * 100) / 100);
+}
+// Vertical bars over the months. values may hold null (no bar). fmt = how the number is written above the bar.
+function _xColsPng(title, sub, labels, values, color, fmt) {
+    const K = 2, W = 560, H = 300, FAM = 'Arial, Helvetica, sans-serif';
+    fmt = fmt || _xCompact;
+    const cv = document.createElement('canvas');
+    cv.width = W * K; cv.height = H * K;
+    const peak = Math.max.apply(null, values.filter(function (v) { return v !== null; }).concat([1]));
+    const ch = new Chart(cv, {
+        type: 'bar',
+        data: { labels: labels, datasets: [{ data: values, backgroundColor: color, borderWidth: 0, borderRadius: 5, maxBarThickness: 34 * K }] },
+        options: {
+            responsive: false, animation: false, devicePixelRatio: 1, events: [],
+            layout: { padding: { left: 8 * K, right: 10 * K, top: 4 * K, bottom: 6 * K } },
+            plugins: {
+                legend: { display: false }, tooltip: { enabled: false },
+                title: { display: true, text: title, color: color, font: { size: 15 * K, weight: 'bold', family: FAM }, padding: { top: 6 * K, bottom: 2 * K } },
+                subtitle: { display: !!sub, text: sub || '', color: '#66766a', font: { size: 11 * K, family: FAM }, padding: { bottom: 14 * K } }
+            },
+            scales: {
+                x: { grid: { display: false }, border: { display: false }, ticks: { color: '#37474f', font: { size: 11 * K, family: FAM } } },
+                y: { display: false, min: 0, max: peak * 1.12 }
+            }
+        },
+        plugins: [{
+            id: 'xBg',
+            beforeDraw: function (c) { c.ctx.save(); c.ctx.fillStyle = '#ffffff'; c.ctx.fillRect(0, 0, c.width, c.height); c.ctx.restore(); }
+        }, {
+            id: 'xTop',
+            afterDatasetsDraw: function (c) {
+                const x = c.ctx; x.save(); x.fillStyle = '#37474f'; x.font = 'bold ' + (10.5 * K) + 'px ' + FAM; x.textAlign = 'center'; x.textBaseline = 'bottom';
+                c.getDatasetMeta(0).data.forEach(function (bar, i) { const v = values[i]; if (v !== null && v !== undefined) x.fillText(fmt(v), bar.x, bar.y - 4 * K); });
+                x.restore();
+            }
+        }]
+    });
+    const url = cv.toDataURL('image/png');
+    ch.destroy();
+    return { url: url, w: W, h: H };
+}
+// One horizontal bar per row, each with its own color. rows = [{ label, value, color }]; o = { W, max, suffix }
+function _xBarsPng(title, sub, rows, o) {
+    o = o || {};
+    if (!rows.length) return null;
+    const K = 2, W = o.W || 440, FAM = 'Arial, Helvetica, sans-serif';
+    const H = Math.ceil((Math.max(rows.length, 3) * 30 + 84) / 20) * 20;
+    const cv = document.createElement('canvas');
+    cv.width = W * K; cv.height = H * K;
+    const mc = cv.getContext('2d');
+    mc.font = (11 * K) + 'px ' + FAM;
+    let mw = 0;
+    rows.forEach(function (r) { mw = Math.max(mw, mc.measureText(r.label).width); });
+    const labelW = Math.min(Math.ceil(mw) + 16 * K, 280 * K);
+    const fit = function (t) {
+        t = String(t);
+        if (mc.measureText(t).width <= labelW - 16 * K) return t;
+        while (t.length > 1 && mc.measureText(t + '…').width > labelW - 16 * K) t = t.slice(0, -1);
+        return t + '…';
+    };
+    const peak = o.max || Math.max.apply(null, rows.map(function (r) { return r.value; }).concat([1]));
+    const suffix = o.suffix || '';
+    const showVal = o.fmt || function (v) { return String(v) + suffix; };
+    const ch = new Chart(cv, {
+        type: 'bar',
+        data: { labels: rows.map(function (r) { return r.label; }),
+            datasets: [{ data: rows.map(function (r) { return r.value; }), backgroundColor: rows.map(function (r) { return r.color; }), borderWidth: 0, borderRadius: 6, barThickness: 20 * K }] },
+        options: {
+            indexAxis: 'y', responsive: false, animation: false, devicePixelRatio: 1, events: [],
+            layout: { padding: { left: 8 * K, right: 44 * K, top: 4 * K, bottom: 8 * K } },
+            plugins: {
+                legend: { display: false }, tooltip: { enabled: false },
+                title: { display: true, text: title, color: '#1b5e20', font: { size: 15 * K, weight: 'bold', family: FAM }, padding: { top: 6 * K, bottom: 2 * K } },
+                subtitle: { display: !!sub, text: sub || '', color: '#66766a', font: { size: 11 * K, family: FAM }, padding: { bottom: 8 * K } }
+            },
+            scales: {
+                x: { display: false, min: 0, max: peak },
+                y: { grid: { display: false }, border: { display: false },
+                    afterFit: function (sc) { sc.width = labelW; },
+                    ticks: { color: '#37474f', font: { size: 11 * K, family: FAM }, callback: function (v) { return fit(this.getLabelForValue(v)); } } }
+            }
+        },
+        plugins: [{
+            id: 'xBg',
+            beforeDraw: function (c) { c.ctx.save(); c.ctx.fillStyle = '#ffffff'; c.ctx.fillRect(0, 0, c.width, c.height); c.ctx.restore(); }
+        }, {
+            id: 'xVal',
+            afterDatasetsDraw: function (c) {
+                const x = c.ctx, ds = c.data.datasets[0].data;
+                c.getDatasetMeta(0).data.forEach(function (bar, k) {
+                    x.save(); x.fillStyle = '#37474f'; x.font = 'bold ' + (12 * K) + 'px ' + FAM;
+                    x.textAlign = 'left'; x.textBaseline = 'middle';
+                    x.fillText(showVal(ds[k]), bar.x + 6 * K, bar.y);
+                    x.restore();
+                });
+            }
+        }]
+    });
+    const url = cv.toDataURL('image/png');
+    ch.destroy();
+    return { url: url, w: W, h: H };
+}
+// Several lines over the months. lines = [{ name, color, data, bold }], refs = [{ value, label, color }] (dashed limit lines)
+function _xMultiLinePng(title, sub, months, lines, refs) {
+    const K = 2, W = 760, H = 340, FAM = 'Arial, Helvetica, sans-serif';
+    const cv = document.createElement('canvas');
+    cv.width = W * K; cv.height = H * K;
+    const ds = lines.map(function (l) {
+        return { label: l.name, data: l.data, borderColor: l.color, backgroundColor: l.color, borderWidth: (l.bold ? 4 : 2.5) * K, tension: 0.25,
+            pointRadius: (l.bold ? 4.5 : 3) * K, pointBackgroundColor: l.color, spanGaps: false, fill: false };
+    });
+    (refs || []).forEach(function (r) {
+        ds.push({ label: r.label, data: months.map(function () { return r.value; }), borderColor: r.color, borderDash: [6 * K, 5 * K], borderWidth: 1.5 * K, pointRadius: 0, fill: false });
+    });
+    // y-axis starts below the lowest value (and below the 75% line) so the lines are not squeezed at the top
+    const allVals = [75].concat.apply([], lines.map(function (l) { return l.data.filter(function (v) { return v !== null && v !== undefined; }); }));
+    const yMin = Math.max(0, Math.floor((Math.min.apply(null, allVals) - 8) / 10) * 10);
+    const ch = new Chart(cv, {
+        type: 'line',
+        data: { labels: months, datasets: ds },
+        options: {
+            responsive: false, animation: false, devicePixelRatio: 1, events: [],
+            layout: { padding: { left: 6 * K, right: 40 * K, top: 4 * K, bottom: 6 * K } },
+            plugins: {
+                tooltip: { enabled: false },
+                legend: { position: 'bottom', labels: { color: '#37474f', boxWidth: 16 * K, boxHeight: 3 * K, font: { size: 10.5 * K, family: FAM } } },
+                title: { display: true, text: title, color: '#1b5e20', font: { size: 15 * K, weight: 'bold', family: FAM }, padding: { top: 6 * K, bottom: 2 * K } },
+                subtitle: { display: !!sub, text: sub || '', color: '#66766a', font: { size: 11 * K, family: FAM }, padding: { bottom: 6 * K } }
+            },
+            scales: {
+                x: { grid: { display: false }, border: { display: false }, ticks: { color: '#37474f', font: { size: 10.5 * K, family: FAM } } },
+                y: { min: yMin, max: 105, border: { display: false }, grid: { color: 'rgba(0,0,0,0.08)' },
+                    ticks: { color: '#37474f', stepSize: 10, callback: function (v) { return v <= 100 ? v + '%' : ''; }, font: { size: 10.5 * K, family: FAM } } }
+            }
+        },
+        plugins: [{
+            id: 'xBg',
+            beforeDraw: function (c) { c.ctx.save(); c.ctx.fillStyle = '#ffffff'; c.ctx.fillRect(0, 0, c.width, c.height); c.ctx.restore(); }
+        }, {
+            id: 'xPts',
+            afterDatasetsDraw: function (c) {
+                // Only the latest value of the OVERALL line is written on the chart (the sheet table has every month)
+                const x = c.ctx; x.save(); x.font = 'bold ' + (11 * K) + 'px ' + FAM; x.textAlign = 'left'; x.textBaseline = 'middle';
+                lines.forEach(function (l, di) {
+                    if (!l.bold) return;
+                    let last = -1; l.data.forEach(function (v, i) { if (v !== null && v !== undefined) last = i; });
+                    if (last < 0) return;
+                    const pt = c.getDatasetMeta(di).data[last];
+                    x.fillStyle = l.color; x.fillText(l.data[last] + '%', pt.x + 8 * K, pt.y);
+                });
+                x.restore();
+            }
+        }]
+    });
+    const url = cv.toDataURL('image/png');
+    ch.destroy();
+    return { url: url, w: W, h: H };
+}
+
 async function exportCurrentTabToExcel() {
     const tab = state.currentTab;
     if (typeof ExcelJS === 'undefined') {
@@ -535,6 +786,23 @@ async function exportCurrentTabToExcel() {
         const expYtdWs = wb.addWorksheet('YTD Summary');
         buildExpMatrixSheet(expYtdWs, 'SAFETY EXPOSURES & MANHOURS — YTD SUMMARY ' + year,
             function(proj, key) { return expYtd(proj, key); });
+        // Charts: exposed manhours (YTD) per project and per region, same numbers as the table above
+        _xSafe(function () {
+            const mhKey = 'Total Exposed Manhour';
+            const projRows = expOrderedProjs.map(function (p) { return { label: p.name || '', value: expYtd(p, mhKey) }; })
+                .filter(function (r) { return r.value !== null && r.value > 0; })
+                .sort(function (a, b) { return b.value - a.value || a.label.localeCompare(b.label); })
+                .map(function (r) { r.color = '#0d47a1'; return r; });
+            const regRows = expRegOrder.map(function (rg) {
+                let t = 0; expProjsByReg[rg].forEach(function (p) { t += expYtd(p, mhKey) || 0; });
+                return { label: rg, value: t, color: '#0d47a1' };
+            }).filter(function (r) { return r.value > 0; });
+            const total = projRows.reduce(function (t, r) { return t + r.value; }, 0);
+            _xPlaceRow(wb, expYtdWs, [
+                _xBarsPng('Exposed manhours per project (YTD)', 'Total: ' + _xCompact(total), projRows, { W: 560, fmt: _xCompact }),
+                _xBarsPng('Exposed manhours per region (YTD)', 'Total: ' + _xCompact(total), regRows, { W: 440, fmt: _xCompact })
+            ], 1);
+        });
 
         // ── Sheets 2-13: One matrix sheet per month ───────────────────────────
         MO_LONG.forEach(function(moName, moIdx) {
@@ -645,6 +913,34 @@ async function exportCurrentTabToExcel() {
 
         expSetColWidths(expSumWs);
         expSumWs.views = [{ state: 'frozen', xSplit: EXP_LEFT, ySplit: 2, activeCell: 'B3' }];
+        // Charts under the last section: company totals per month (same as the OVERALL TOTAL column) + days without LTA per project
+        _xSafe(function () {
+            const monthly = function (key) {
+                return MO_LONG.map(function (_, i) {
+                    let t = 0, any = false;
+                    expOrderedProjs.forEach(function (p) { const v = expGetVal(p, key, i + 1); if (v !== null) { t += v; any = true; } });
+                    return any ? t : null;
+                });
+            };
+            const mpw = monthly('Total Manpower'), mh = monthly('Total Exposed Manhour'), cum = monthly('Total Exposed Man-hour to date');
+            let last = -1; [mpw, mh, cum].forEach(function (a) { a.forEach(function (v, i) { if (v !== null && i > last) last = i; }); });
+            if (last < 0) return;
+            const lab = MO_SHORT.slice(0, last + 1).map(function (m) { return m.charAt(0) + m.slice(1).toLowerCase(); });
+            const cut = function (a) { return a.slice(0, last + 1); };
+            const r1 = _xPlaceRow(wb, expSumWs, [
+                _xColsPng('Total manpower per month', 'All projects', lab, cut(mpw), '#1b5e20', function (v) { return String(Math.round(v)); }),
+                _xColsPng('Exposed manhours per month', 'All projects', lab, cut(mh), '#0d47a1')
+            ], 1, 0);
+            // Days without LTA: latest month that has a value, per project (lowest first = most recent LTA)
+            const daysRows = expOrderedProjs.map(function (p) {
+                for (let m = 12; m >= 1; m--) { const v = expGetVal(p, 'No. of Days w/o LTA', m); if (v !== null) return { label: p.name || '', value: v, color: '#bf360c' }; }
+                return null;
+            }).filter(function (r) { return r; }).sort(function (a, b) { return a.value - b.value || a.label.localeCompare(b.label); });
+            _xPlaceRow(wb, expSumWs, [
+                _xColsPng('Manhours to date (cumulative)', 'All projects', lab, cut(cum), '#4a148c'),
+                _xBarsPng('Days without LTA per project', 'Latest month with a value  ·  lowest first', daysRows, { W: 560, fmt: function (v) { return String(Math.round(v)); } })
+            ], 1, r1);
+        });
 
         await _xSave(wb, 'total-exposures'); return;
     }
@@ -1112,6 +1408,20 @@ async function exportCurrentTabToExcel() {
             }
         );
 
+        // Charts under the OVERALL SUMMARY table: cumulative OVERALL rate per month (same numbers as the OVERALL AVG column on each monthly sheet)
+        {
+            const _mos = MO_SH_R.slice(0, _ratesMaxMo).map(function (m) { return m.charAt(0) + m.slice(1).toLowerCase(); });
+            const _targets = { 'LTIR': 0.50, 'TRIR': 1.25, 'SEVERITY RATE': null }; // same targets as the dashboard charts
+            const _items = RATE_ROWS.map(function (rr) {
+                const data = _mos.map(function (_, i) {
+                    const v = overallRateVal(rr.key, i + 1);
+                    return v === null ? null : parseFloat(String(window.formatRate(rr.key, v)).replace(/,/g, ''));
+                });
+                return { label: rr.label, desc: rr.desc, color: '#' + rr.color, target: _targets[rr.key], months: _mos, data: data };
+            });
+            _xAddRateCharts(wb, sumWsR, _items, R_LEFT, 'Cumulative Jan–' + _mos[_mos.length - 1] + ' ' + year + '  ·  ' + _rateStdLabel);
+        }
+
         // Monthly sheets — only up to previous complete month (current/ongoing & future months excluded)
         MO_LONG_R.forEach(function(moName, moIdx) {
             const moNum  = moIdx + 1;
@@ -1487,6 +1797,42 @@ async function exportCurrentTabToExcel() {
         sumWs.getColumn(1).width=28; for (let ci=2;ci<=11;ci++) sumWs.getColumn(ci).width=18;
         sumWs.getColumn(3).width=28;
         sumWs.views=[{state:'frozen',ySplit:2,activeCell:'A3'}];
+
+        // Charts under the Summary table (same counting as the table: one per injured person, same year rule)
+        _xSafe(function () {
+            // [name, index in _counts(), color]; the last index (7) = others / blank classification
+            const CLS=[['Fatality',3,'#b71c1c'],['LTA',0,'#d84315'],['Medical Treatment',1,'#ef8f00'],['First Aid',2,'#2e7d32'],
+                       ['High-Potential',4,'#6a1b9a'],['Dangerous Occ.',5,'#ad1457'],['Near Miss',6,'#1565c0'],['Others',7,'#878787']];
+            const seriesOf=function(groups){
+                return CLS.map(function(c){return {name:c[0],color:c[2],data:groups.map(function(g){return g.n[c[1]];})};})
+                          .filter(function(d){return d.data.some(function(v){return v>0;});});
+            };
+            const sum=function(n){return n.reduce(function(t,v){return t+v;},0);};
+            // per month (date of accident, or date reported when there is none)
+            const byMo=Array.from({length:12},function(){return [];}), noDate=[];
+            projs.forEach(function(p){_yearEntries(p).forEach(function(e){
+                const m=parseInt(String(e.dateOfAccident||e.dateReported||'').split('-')[1]);
+                (m>=1&&m<=12?byMo[m-1]:noDate).push(e);
+            });});
+            let lastMo=-1; byMo.forEach(function(l,i){if(l.length)lastMo=i;});
+            const moGroups=byMo.slice(0,lastMo+1).map(function(l,i){return {label:MO_SHORT[i].charAt(0)+MO_SHORT[i].slice(1).toLowerCase(),n:_counts(l)};});
+            if (noDate.length) moGroups.push({label:'No date',n:_counts(noDate)});
+            // per region and per project
+            const regGroups=REGIONS.map(function(region){
+                const rp=projs.filter(function(p){return (p.region||'').toUpperCase()===region;});
+                return rp.length?{label:region,n:_counts(rp.flatMap(_yearEntries))}:null;
+            }).filter(function(g){return g;});
+            const projGroups=projs.map(function(p){return {label:p.name||'',n:_counts(_yearEntries(p))};})
+                .filter(function(g){return sum(g.n)>0;})
+                .sort(function(a,b){return sum(b.n)-sum(a.n)||a.label.localeCompare(b.label);});
+            const grand=regGroups.reduce(function(t,g){return t+sum(g.n);},0);
+            const mk=function(title,groups){
+                const ser=seriesOf(groups);
+                return ser.length?_xStackPng(title,groups.map(function(g){return g.label;}),ser,groups.reduce(function(t,g){return t+sum(g.n);},0)):null;
+            };
+            const r1=_xPlaceRow(wb,sumWs,[ mk('Cases per month',moGroups), mk('Cases per region',regGroups) ],0,0);
+            _xPlaceRow(wb,sumWs,[ mk('Cases per project',projGroups) ],0,r1);
+        });
 
         // One sheet per region with detail rows
         REGIONS.forEach(function(region){
@@ -2549,6 +2895,29 @@ async function exportCurrentTabToExcel() {
             lgCell.fill      = {type:'pattern',pattern:'solid',fgColor:{argb:'FFF5F5F5'}};
             lgCell.alignment = {horizontal:'center',vertical:'middle'};
             ws.getRow(curR).height = 16;
+
+            // Charts: project compliance status and incident summary (same numbers as the cards above)
+            _xSafe(function () {
+                const cmp = [
+                    { label: 'Compliant (≥90%)',     value: _ovCompliant,    color: '#2e7d32' },
+                    { label: 'Partial (75–89%)',     value: _ovPartial,      color: '#f9a825' },
+                    { label: 'Non-compliant (<75%)', value: _ovNonCompliant, color: '#c62828' }
+                ];
+                const inc = [
+                    { label: 'Fatality',          value: _ovTotalFat, color: '#b71c1c' },
+                    { label: 'LTA',               value: _ovTotalLTA, color: '#d84315' },
+                    { label: 'Medical Treatment', value: _ovTotalMed, color: '#ef8f00' },
+                    { label: 'First Aid',         value: _ovTotalFA,  color: '#2e7d32' },
+                    { label: 'High-Potential',    value: _ovTotalHI,  color: '#6a1b9a' },
+                    { label: 'Dangerous Occ.',    value: _ovTotalDO,  color: '#ad1457' },
+                    { label: 'Near Miss',         value: _ovTotalNM,  color: '#1565c0' }
+                ];
+                const incTot = inc.reduce(function (t, r) { return t + r.value; }, 0);
+                _xPlaceRow(wb, ws, [
+                    _xBarsPng('Project compliance status', 'Overall compliance: ' + (_ovGrandAvg !== null ? _ovGrandAvg + '%' : '—') + '  ·  ' + _ovCompPool.length + ' projects', cmp, { W: 440 }),
+                    _xBarsPng('Incident summary (Year-to-Date)', 'Total cases: ' + incTot, inc, { W: 440 })
+                ], 0);
+            });
         })();
 
         // ════════════════════════════════════════════════════════════════════
@@ -2593,6 +2962,7 @@ async function exportCurrentTabToExcel() {
             let _gtProj=0,_gtOngo=0,_gtStop=0,_gtMp=0,_gtMH=0;
             let _gtLTA=0,_gtMed=0,_gtFA=0,_gtFat=0,_gtHI=0,_gtDL=0,_gtDO=0,_gtNM=0;
             const _gtPercVals=[];
+            const _chReg=[]; // per region numbers for the charts below
 
             OV_REGIONS.forEach(function(region,rIdx) {
                 const rp = _ovAllProjs.filter(function(p){return (p.region||'').toUpperCase()===region;});
@@ -2613,6 +2983,7 @@ async function exportCurrentTabToExcel() {
                 const rPV   = rCompProjs.map(function(p){return typeof getPerc==='function'?getPerc(p):null;}).filter(function(v){return v!==null;});
                 const rAvg  = rPV.length?Math.round(rPV.reduce(function(s,v){return s+v;},0)/rPV.length):null;
 
+                _chReg.push({region:region,avg:rAvg,fat:rFat,lta:rLTA,med:rMed,fa:rFA,hi:rHI,dO:rDO,nm:rNM});
                 _gtProj+=rp.length; _gtOngo+=rOngo; _gtStop+=rStop;
                 _gtMp+=rMp; _gtMH+=rMH; _gtLTA+=rLTA; _gtMed+=rMed;
                 _gtFA+=rFA; _gtFat+=rFat; _gtHI+=rHI; _gtDL+=rDL;
@@ -2659,6 +3030,20 @@ async function exportCurrentTabToExcel() {
                     top:{style:'medium',color:{argb:'FF2E7D32'}}, bottom:{style:'medium',color:{argb:'FF2E7D32'}},
                     left:{style:'thin',color:{argb:'FFB0BEC5'}}, right:{style:'thin',color:{argb:'FFB0BEC5'}}
                 };
+            });
+            // Charts: compliance per region + incidents per region (split by classification)
+            _xSafe(function () {
+                const cr = _chReg.filter(function (r) { return r.avg !== null; })
+                    .map(function (r) { return { label: r.region, value: r.avg, color: _xCompColor(r.avg) }; });
+                const cls = [['Fatality','fat','#b71c1c'],['LTA','lta','#d84315'],['Medical Treatment','med','#ef8f00'],['First Aid','fa','#2e7d32'],
+                             ['High-Potential','hi','#6a1b9a'],['Dangerous Occ.','dO','#ad1457'],['Near Miss','nm','#1565c0']];
+                const series = cls.map(function (c) { return { name: c[0], color: c[2], data: _chReg.map(function (r) { return r[c[1]]; }) }; })
+                    .filter(function (d) { return d.data.some(function (v) { return v > 0; }); });
+                const incTot = _chReg.reduce(function (t, r) { return t + r.fat + r.lta + r.med + r.fa + r.hi + r.dO + r.nm; }, 0);
+                _xPlaceRow(wb, ws, [
+                    _xBarsPng('Compliance per region', 'Average of projects (work-stoppage excluded)', cr, { W: 440, max: 100, suffix: '%' }),
+                    series.length ? _xStackPng('Incidents per region (YTD)', _chReg.map(function (r) { return r.region; }), series, incTot) : null
+                ], 0);
             });
             _ovApplyCompCell(gtRow.getCell(7), _gtAvg);
             if(_gtLTA>0){gtRow.getCell(8).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFCDD2'}};gtRow.getCell(8).font={bold:true,size:10,name:'Calibri',color:{argb:'FFB71C1C'}};}
@@ -2777,6 +3162,23 @@ async function exportCurrentTabToExcel() {
                     }
                 }
             });
+
+            // Chart: monthly compliance per region and overall, with the 90% / 75% limits
+            _xSafe(function () {
+                const mos = MO_SHORT_OV.slice(0, maxMo).map(function (m) { return m.charAt(0) + m.slice(1).toLowerCase(); });
+                const regColors = ['#1565c0', '#00897b', '#8e24aa', '#ef6c00'];
+                const lines = OV_REGIONS.map(function (region, ri) {
+                    return { name: region, color: regColors[ri % regColors.length], data: mos.map(function (_, mi) {
+                        const v = typeof getMonthlyComplianceByRegion === 'function' ? getMonthlyComplianceByRegion(mi + 1, region) : null;
+                        return v === null || v === undefined ? null : v; }) };
+                });
+                lines.push({ name: 'OVERALL', color: '#1a237e', bold: true, data: mos.map(function (_, mi) {
+                    const v = typeof getMonthlyCompliance === 'function' ? getMonthlyCompliance(mi + 1) : null;
+                    return v === null || v === undefined ? null : v; }) });
+                if (!lines.some(function (l) { return l.data.some(function (v) { return v !== null; }); })) return;
+                _xPlaceRow(wb, ws, [ _xMultiLinePng('Monthly compliance trend', 'Jan–' + mos[mos.length - 1] + ' ' + year, mos, lines,
+                    [{ value: 90, label: 'Compliant 90%', color: '#2e7d32' }, { value: 75, label: 'Partial 75%', color: '#f9a825' }]) ], 0);
+            });
         })();
 
         // ════════════════════════════════════════════════════════════════════
@@ -2831,6 +3233,7 @@ async function exportCurrentTabToExcel() {
             }
 
             let projRowIdx=0;
+            const _chProj=[]; // per project compliance for the chart below
             OV_REGIONS.forEach(function(region){
                 const rp=_ovAllProjs.filter(function(p){return(p.region||'').toUpperCase()===region;}).slice().sort(_sh4Sort);
                 if(!rp.length) return;
@@ -2858,6 +3261,7 @@ async function exportCurrentTabToExcel() {
                     projRowIdx++;
 
                     const perc = (!isWS&&typeof getPerc==='function')?getPerc(proj, true):null; // include finished projects' historical score, not a dash
+                    if (perc !== null && perc !== undefined) _chProj.push({ name: proj.name || '', perc: perc });
                     const mh   = _ovYtd(proj,'exposures_Total Exposed Manhour');
                     const mp   = parseFloat(_v(proj,'exposures_Total Manpower',curMonthOv))||0;
                     const lta  = _ovYtd(proj,'medical_LTA');
@@ -2924,6 +3328,13 @@ async function exportCurrentTabToExcel() {
                     if((fat||0)>0){fatC.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFB71C1C'}};fatC.font={bold:true,size:9,name:'Calibri',color:{argb:'FFFFFFFF'}};}
                 });
                 ws.addRow([]).height=4;
+            });
+
+            // Chart: overall compliance per project, lowest first so the projects that need attention are on top
+            _xSafe(function () {
+                const rows = _chProj.slice().sort(function (a, b) { return a.perc - b.perc || a.name.localeCompare(b.name); })
+                    .map(function (r) { return { label: r.name, value: r.perc, color: _xCompColor(r.perc) }; });
+                _xPlaceRow(wb, ws, [ _xBarsPng('Overall compliance per project', rows.length + ' projects  ·  lowest first', rows, { W: 700, max: 100, suffix: '%' }) ], 3);
             });
         })();
 
@@ -5003,7 +5414,7 @@ async function exportEnvMonitoringExcel() {
         };
     }
 
-    function buildEnvSheet(sheetName, pageTitle, metricDefs, getVal) {
+    function buildEnvSheet(sheetName, pageTitle, metricDefs, getVal, afterBuild) {
         const ws = wb.addWorksheet(sheetName, {
             views: [{ state: 'frozen', xSplit: LEFT_COLS, ySplit: 4, activeCell: 'C5' }]
         });
@@ -5121,6 +5532,35 @@ async function exportEnvMonitoringExcel() {
                 tc.alignment = { horizontal: 'center', vertical: 'middle' };
             }
         }
+        if (typeof afterBuild === 'function') afterBuild(ws); // charts under the table
+    }
+
+    // ── Chart helpers: company total per month (sum of all projects in the table) ──
+    const _envScope = new Set(orderedProjs.map(p => (p.region || '').toUpperCase() + '|' + p.name));
+    function envMonthly(rows, key) {
+        return MO_LONG.map(mo => {
+            let t = 0, any = false;
+            rows.forEach(r => {
+                if (r.month !== mo || !_envScope.has((r.region || '').toUpperCase() + '|' + r.project)) return;
+                const v = parseFloat(r[key]);
+                if (!isNaN(v)) { t += v; any = true; }
+            });
+            return any ? t : null;
+        });
+    }
+    // charts = [{ key, title, color, rows }] -> two per line, months up to the last one with data
+    function envMonthCharts(ws, rowsKeyList, extraStack) {
+        _xSafe(function () {
+            const series = rowsKeyList.map(c => envMonthly(c.rows, c.key));
+            let last = -1;
+            series.forEach(a => a.forEach((v, i) => { if (v !== null && i > last) last = i; }));
+            if (last < 0) return;
+            const lab = MO_SHORT.slice(0, last + 1).map(m => m.charAt(0) + m.slice(1).toLowerCase());
+            const pngs = rowsKeyList.map((c, i) => _xColsPng(c.title, 'Total of all projects  ·  ' + c.unit, lab, series[i].slice(0, last + 1), c.color));
+            let used = 0;
+            for (let k = 0; k < pngs.length; k += 2) used += _xPlaceRow(wb, ws, pngs.slice(k, k + 2), LEFT_COLS, used);
+            if (extraStack) extraStack(ws, lab, last, used);
+        });
     }
 
     // ── SHEET 1: ELECTRICITY ──────────────────────────────────────────────────
@@ -5130,7 +5570,8 @@ async function exportEnvMonitoringExcel() {
             { key: 'amount', label: 'Amount',            unit: 'Php',    dec: 2 },
             { key: 'ghg',    label: 'GHG Emissions',     unit: 'tCO₂e', dec: 4 },
         ],
-        makeMultiGetVal(elecRows)
+        makeMultiGetVal(elecRows),
+        function (ws) { envMonthCharts(ws, [{ rows: elecRows, key: 'kwh', title: 'Electricity consumption per month', unit: 'kWh', color: '#ef8f00' }]); }
     );
 
     // ── SHEET 2: WATER ────────────────────────────────────────────────────────
@@ -5143,7 +5584,11 @@ async function exportEnvMonitoringExcel() {
             { key: 'indM3',  label: 'Industrial Water',  unit: 'm³',  dec: 3 },
             { key: 'indAmt', label: 'Industrial Amount', unit: 'Php', dec: 2 },
         ],
-        makeMultiGetVal(waterRows)
+        makeMultiGetVal(waterRows),
+        function (ws) { envMonthCharts(ws, [
+            { rows: waterRows, key: 'domM3', title: 'Domestic water per month',   unit: 'm³', color: '#1565c0' },
+            { rows: waterRows, key: 'indM3', title: 'Industrial water per month', unit: 'm³', color: '#00838f' }
+        ]); }
     );
 
     // ── SHEET 3: WASTE ────────────────────────────────────────────────────────
@@ -5162,7 +5607,21 @@ async function exportEnvMonitoringExcel() {
             { key: 'hazDisp',        label: 'Hazardous Disposed',       unit: 'kg', dec: 2 },
             { key: 'septage',        label: 'Septage',                  unit: 'L',  dec: 2 },
         ],
-        makeMultiGetVal(wasteRows)
+        makeMultiGetVal(wasteRows),
+        function (ws) {
+            // Waste generated per month, split by type (stacked)
+            _xSafe(function () {
+                const types = [['Biodegradable', 'bioGen', '#558b2f'], ['Non-biodegradable', 'nonbioGen', '#6d4c41'], ['Recyclable', 'recGen', '#1565c0'], ['Hazardous', 'hazGen', '#c62828']];
+                const ser = types.map(t => envMonthly(wasteRows, t[1]));
+                let last = -1; ser.forEach(a => a.forEach((v, i) => { if (v !== null && i > last) last = i; }));
+                if (last < 0) return;
+                const lab = MO_SHORT.slice(0, last + 1).map(m => m.charAt(0) + m.slice(1).toLowerCase());
+                const series = types.map((t, i) => ({ name: t[0], color: t[2], data: ser[i].slice(0, last + 1).map(v => v === null ? 0 : Math.round(v * 100) / 100) }))
+                    .filter(d => d.data.some(v => v > 0));
+                const total = series.reduce((s2, d) => s2 + d.data.reduce((a, b) => a + b, 0), 0);
+                if (series.length) _xPlaceRow(wb, ws, [ _xStackPng('Waste generated per month (kg)', lab, series, _xCompact(total)) ], LEFT_COLS, 0);
+            });
+        }
     );
 
     // ── SHEET 4: FUEL ─────────────────────────────────────────────────────────
@@ -5172,7 +5631,11 @@ async function exportEnvMonitoringExcel() {
             { key: 'gasLit',    label: 'Gasoline Consumption', unit: 'L',     dec: 3 },
             { key: 'ghg',       label: 'GHG Emissions',        unit: 'tCO₂e', dec: 4 },
         ],
-        makeMultiGetVal(fuelRows)
+        makeMultiGetVal(fuelRows),
+        function (ws) { envMonthCharts(ws, [
+            { rows: fuelRows, key: 'dieselLit', title: 'Diesel consumption per month',   unit: 'L', color: '#6d4c41' },
+            { rows: fuelRows, key: 'gasLit',    title: 'Gasoline consumption per month', unit: 'L', color: '#ef6c00' }
+        ]); }
     );
 
     // ── SHEET 5: OVERALL SUMMARY ──────────────────────────────────────────────
@@ -5242,6 +5705,20 @@ async function exportEnvMonitoringExcel() {
                     overallCell(cell, vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : null);
                 }
             });
+        });
+
+        // Charts: yearly total per project (same numbers as the project columns above)
+        _xSafe(function () {
+            const perProj = function (label, title, color) {
+                const sd = summaryDefs.find(d => d.label === label);
+                if (!sd) return null;
+                const rows = orderedProjs.map(p => ({ label: p.name || '', value: getProjTotalSum(p, sd.rows, sd.key), color: color }))
+                    .filter(r => r.value > 0).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+                const tot = rows.reduce((t, r) => t + r.value, 0);
+                return _xBarsPng(title, 'Total: ' + _xCompact(tot) + ' ' + sd.unit, rows, { W: 520, fmt: _xCompact });
+            };
+            const used = _xPlaceRow(wb, ws, [ perProj('Total kWh', 'Electricity per project (kWh)', '#ef8f00'), perProj('Domestic Water', 'Domestic water per project (m³)', '#1565c0') ], LEFT_COLS, 0);
+            _xPlaceRow(wb, ws, [ perProj('Diesel Consumption', 'Diesel per project (L)', '#6d4c41'), perProj('Total Waste Generated', 'Waste generated per project (kg)', '#558b2f') ], LEFT_COLS, used);
         });
     }
 
